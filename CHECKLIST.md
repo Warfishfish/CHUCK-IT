@@ -16,6 +16,8 @@
 
 ## Already in the game ✅
 
+- Browser startup shows download progress until the game enters its menu and keeps startup errors visible on slow connections.
+
 - Backyard poolside art pass adds softer Gumdrop skin, satin enamel on the wheelbarrow, rounded coping, shorter grass near the pool and soft contact shade under the cart and refill stand. Seated characters rock gently as the cart turns.
 
 - Backyard and Teams use the Blender-modelled Poolside wheelbarrow, with a wide tray for the rider. Each match rolls one of five paint colours and shares it with everyone in the room. Consecutive matches use different colours.

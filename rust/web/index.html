@@ -8,7 +8,7 @@
     html, body { margin: 0; height: 100%; background: #88b4f4; overflow: hidden; font-family: system-ui, sans-serif; }
     #wrap { position: fixed; inset: 0; }
     canvas#bbq { display: block; width: 100%; height: 100%; outline: none; }
-    #msg { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center;
+    #msg { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; text-align: center;
            color: #1b1b1b; font-size: 22px; font-weight: 700; padding: 24px; pointer-events: none; }
     #mouse-resume { position:fixed; inset:0; z-index:10; border:0; background:#17222a99;
       color:white; font:700 24px system-ui; cursor:pointer; }
@@ -49,23 +49,54 @@
       window.addEventListener('keydown', unlockAudio, { capture: true });
     }
     const msg = document.getElementById('msg');
+    const canvas = document.getElementById('bbq');
+    const detail = msg.querySelector('small');
+    const ready = new MutationObserver(() => {
+      if (canvas.hasAttribute('data-playing')) {
+        ready.disconnect();
+        msg.style.display = 'none';
+      }
+    });
+    function showFailure(error) {
+      if (String(error).includes('Using exceptions for control flow')) return;
+      ready.disconnect();
+      msg.style.display = 'flex';
+      msg.replaceChildren('The game could not start.', detail);
+      detail.textContent = String(error);
+    }
     if (!navigator.gpu) {
-      msg.innerHTML = 'This browser cannot run the game yet.<small>It needs WebGPU: use a recent Chrome, Edge, Safari or Firefox on a computer.</small>';
+      showFailure('Open the link in a WebGPU-capable browser with graphics acceleration enabled.');
     } else {
+      ready.observe(canvas, { attributes: true, attributeFilter: ['data-playing'] });
+      window.addEventListener('error', e => {
+        if (e.error && !canvas.hasAttribute('data-playing')) showFailure(e.error);
+      });
+      window.addEventListener('unhandledrejection', e => {
+        if (!canvas.hasAttribute('data-playing')) showFailure(e.reason);
+      });
       try {
         const game = await import('./bbq.js');
-        // the game takes over from here; hide the message once its first frame is drawn
-        const hide = () => { msg.style.display = 'none'; };
-        setTimeout(hide, 4000);
-        document.getElementById('bbq').focus();
-        await game.default();
+        canvas.focus();
+        const response = await fetch('./bbq_bg.wasm');
+        if (!response.ok) throw new Error('Game download failed (HTTP ' + response.status + ').');
+        let megabytes = -1;
+        let bytes = 0;
+        const progress = new TransformStream({
+          transform(chunk, controller) {
+            bytes += chunk.byteLength;
+            const loaded = Math.floor(bytes / 1048576);
+            if (loaded !== megabytes) {
+              megabytes = loaded;
+              detail.textContent = 'Loading game files… ' + loaded + ' MiB unpacked';
+            }
+            controller.enqueue(chunk);
+          },
+          flush() { detail.textContent = 'Starting graphics and preparing the menu…'; }
+        });
+        const module = new Response(response.body.pipeThrough(progress), { headers: response.headers });
+        await game.default({ module_or_path: module });
       } catch (e) {
-        // Bevy ends its start-up by throwing a harmless "this is not an error" exception
-        if (!String(e).includes('Using exceptions for control flow')) {
-          msg.innerHTML = 'The game could not start.<small>' + String(e).replace(/</g, '&lt;') + '</small>';
-          msg.style.display = 'flex';
-          console.error(e);
-        }
+        showFailure(e);
       }
     }
   </script>
