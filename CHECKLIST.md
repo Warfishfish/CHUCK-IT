@@ -16,6 +16,8 @@
 
 ## Already in the game ✅
 
+- Browser startup checks GPU access before downloading the full game. Startup failures show the engine’s available error detail and a link to Classic.
+
 - Browser startup shows download progress until the game enters its menu and keeps startup errors visible on slow connections.
 
 - Backyard poolside art pass adds softer Gumdrop skin, satin enamel on the wheelbarrow, rounded coping, shorter grass near the pool and soft contact shade under the cart and refill stand. Seated characters rock gently as the cart turns.

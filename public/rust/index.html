@@ -51,18 +51,34 @@
     const msg = document.getElementById('msg');
     const canvas = document.getElementById('bbq');
     const detail = msg.querySelector('small');
+    let panicReason = '';
+    const originalError = console.error;
+    function recordStartupError(...args) {
+      originalError.apply(console, args);
+      const panic = args.find(arg => typeof arg === 'string' && arg.startsWith('panicked at '));
+      if (panic) panicReason = panic.split('\n\nStack:')[0].split('\n').slice(1).join(' ').trim();
+    }
+    function stopMonitoring() {
+      ready.disconnect();
+      if (console.error === recordStartupError) console.error = originalError;
+    }
     const ready = new MutationObserver(() => {
       if (canvas.hasAttribute('data-playing')) {
-        ready.disconnect();
+        stopMonitoring();
         msg.style.display = 'none';
       }
     });
     function showFailure(error) {
       if (String(error).includes('Using exceptions for control flow')) return;
-      ready.disconnect();
+      stopMonitoring();
       msg.style.display = 'flex';
-      msg.replaceChildren('The game could not start.', detail);
-      detail.textContent = String(error);
+      detail.textContent = panicReason || String(error);
+      const fallback = document.createElement('a');
+      fallback.href = '../index.html';
+      fallback.textContent = 'Play the classic browser version';
+      fallback.style.pointerEvents = 'auto';
+      msg.replaceChildren('The game could not start.', detail, fallback);
+
     }
     if (!navigator.gpu) {
       showFailure('Open the link in a WebGPU-capable browser with graphics acceleration enabled.');
@@ -75,6 +91,10 @@
         if (!canvas.hasAttribute('data-playing')) showFailure(e.reason);
       });
       try {
+        if (!await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' })) {
+          throw new Error('This browser could not access a graphics adapter. Try Chrome with graphics acceleration enabled, or play Classic below.');
+        }
+        console.error = recordStartupError;
         const game = await import('./bbq.js');
         canvas.focus();
         const response = await fetch('./bbq_bg.wasm');
