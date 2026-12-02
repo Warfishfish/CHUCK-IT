@@ -84,7 +84,7 @@ pub(crate) fn sprinkler_emitting(time: f32) -> bool {
 struct UmbrellaShade;
 /// A cloud drifting along +x at 1.2 m/s, wrapping round at 110.
 #[derive(Component)]
-struct Cloud;
+pub(crate) struct Cloud;
 /// The water, whose picture slides along, and the shimmer on the pool floor.
 #[derive(Component)]
 struct PoolWater;
@@ -261,7 +261,9 @@ fn build_yard(
     if *mode == crate::lighting::LookMode::Polished
         && crate::style::current() == crate::style::Style::Pop
     {
-        crate::lighting::spawn_afternoon_sky(&mut commands, &mut meshes, &mut mats);
+        for dusk in [false, true] {
+            crate::lighting::spawn_afternoon_sky(&mut commands, &mut meshes, &mut mats, dusk);
+        }
     }
 
     let cover = cache.spawn_parts(

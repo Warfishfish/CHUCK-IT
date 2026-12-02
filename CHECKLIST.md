@@ -16,6 +16,8 @@
 
 ## Already in the game ✅
 
+- Bush Servo at dusk has a cobalt and rose sky, cooler shade across the road and shoulder, amber under-eave fixtures, and working lanterns on the picnic tables. The shelter, road edges and scoring ring remain readable at player height. Prototype 0.23.83.
+
 - Honey Reserve has warm pantry lighting, tiled shelving and amber preserving jars. Radio Den has cool lighting, corrugated panels, patch leads and console indicators. Getaway Depot has blue work lamps, striped steel trim and parcel labels. All three have fitted doorway frames. Prototype 0.23.82.
 
 - Stitch Works in Teddy Heist has warm angled lighting, a timber doorway frame, a recessed sewing pegboard and a working task light. Timber grain, satin drawer paint, felt and wound thread give the workbench more depth. Prototype 0.23.81.

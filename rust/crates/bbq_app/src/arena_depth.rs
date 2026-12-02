@@ -1,13 +1,13 @@
-//! Local shelter/picnic bounce and ground contact. No gameplay or distant-light changes.
+//! Bush Servo shelter fixtures, local dusk lighting and ground contact.
 use crate::{game::Game, lighting::LookMode};
 use bevy::asset::RenderAssetUsages;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 
-// Small, shadowless bounce lights lift canopy shade without another shadow pass.
-pub const BOUNCE_LUMENS: f32 = 18000.0;
-pub const BOUNCE_RANGE: f32 = 7.0;
+// One pool per shelter bay, with smaller lights for the picnic tables.
+const SHELTER_LIGHT: f32 = 64_000.;
+const PICNIC_LIGHT: f32 = 4_700.;
 pub const CONTACT_ALPHA: f32 = 0.22;
 pub const CHARACTER_CONTACT_ALPHA: f32 = 0.17;
 #[derive(Component)]
@@ -70,7 +70,8 @@ fn material(alpha: f32) -> StandardMaterial {
 fn sync(
     mut commands: Commands,
     game: Res<Game>,
-    screen: Res<crate::menu::Screen>, settings: Res<crate::menu::Settings>,
+    screen: Res<crate::menu::Screen>,
+    settings: Res<crate::menu::Settings>,
     look: Res<LookMode>,
     roots: Query<Entity, With<DepthRoot>>,
     kit: Option<Res<Kit>>,
@@ -78,7 +79,8 @@ fn sync(
     mut meshes: ResMut<Assets<Mesh>>,
     mut mats: ResMut<Assets<StandardMaterial>>,
 ) {
-    let active = crate::menu::displayed_mode(*screen, &settings, &game) == bbq_core::GameMode::Smoko
+    let active = crate::menu::displayed_mode(*screen, &settings, &game)
+        == bbq_core::GameMode::Smoko
         && *look == LookMode::Polished
         && crate::style::current() == crate::style::Style::Pop;
     if !active {
@@ -99,7 +101,10 @@ fn sync(
     if let Some(bevy::mesh::VertexAttributeValues::Float32x3(points)) =
         shade_plane.attribute(Mesh::ATTRIBUTE_POSITION)
     {
-        let uv: Vec<[f32; 2]> = points.iter().map(|p| [0.5 + p[0]/28., 0.5 + p[2]/28.]).collect();
+        let uv: Vec<[f32; 2]> = points
+            .iter()
+            .map(|p| [0.5 + p[0] / 28., 0.5 + p[2] / 28.])
+            .collect();
         shade_plane.insert_attribute(Mesh::ATTRIBUTE_UV_0, uv);
     }
     commands.spawn((
@@ -113,7 +118,9 @@ fn sync(
             ..default()
         })),
         Transform::from_xyz(2., 0.024, 2.),
-        NotShadowCaster, NotShadowReceiver, ChildOf(root),
+        NotShadowCaster,
+        NotShadowReceiver,
+        ChildOf(root),
     ));
     let (mesh, mat) = if let Some(k) = kit {
         (k.mesh.clone(), k.material.clone())
@@ -127,20 +134,7 @@ fn sync(
         });
         (mesh, mat)
     };
-    for (x, y, z) in [(0., 2.8, 10.), (8.5, 3., -2.5), (-8.5, 3., -2.5)] {
-        commands.spawn((
-            PointLight {
-                color: Color::srgb(1., 0.91, 0.79),
-                intensity: BOUNCE_LUMENS,
-                range: BOUNCE_RANGE,
-                radius: 2.,
-                shadow_maps_enabled: false,
-                ..default()
-            },
-            Transform::from_xyz(x, y, z),
-            ChildOf(root),
-        ));
-    }
+    spawn_fixtures(&mut commands, &mut meshes, &mut mats, root);
     let mut patches = vec![
         (8.5, -2.5, 1.55, 0.85),
         (-8.5, -2.5, 1.55, 0.85),
@@ -164,6 +158,76 @@ fn sync(
         ));
     }
 }
+fn spawn_fixtures(
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
+    root: Entity,
+) {
+    let enamel = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.18, 0.14, 0.10),
+        perceptual_roughness: 0.72,
+        metallic: 0.25,
+        ..default()
+    });
+    let diffuser = materials.add(StandardMaterial {
+        // Keep the diffuser amber even on graphics profiles without bloom.
+        base_color: Color::srgb(1., 0.74, 0.39),
+        unlit: true,
+        ..default()
+    });
+    let strip_housing = meshes.add(Cuboid::new(2.15, 0.095, 0.18));
+    let strip_diffuser = meshes.add(Cuboid::new(1.98, 0.033, 0.112));
+    let pendant_rod = meshes.add(Cylinder::new(0.025, 0.42));
+    let lantern_base = meshes.add(Cylinder::new(0.125, 0.055));
+    let lantern_glass = meshes.add(Cylinder::new(0.088, 0.14));
+    let mut fixture = |mesh: &Handle<Mesh>, material: &Handle<StandardMaterial>, at: Vec3| {
+        commands.spawn((
+            Mesh3d(mesh.clone()),
+            MeshMaterial3d(material.clone()),
+            Transform::from_translation(at),
+            NotShadowCaster,
+            ChildOf(root),
+        ));
+    };
+    for (x, z) in [(-2.53, 13.89), (0., 10.0), (2.53, 13.89)] {
+        // The front strips follow the existing lintel, and the centre strip sits on the ridge beam.
+        let y = if z > 12. { 3.43 } else { 3.94 };
+        fixture(&strip_housing, &enamel, Vec3::new(x, y, z));
+        fixture(&strip_diffuser, &diffuser, Vec3::new(x, y - 0.055, z));
+    }
+    for x in [-0.77, 0.77] {
+        fixture(&pendant_rod, &enamel, Vec3::new(x, 4.17, 10.));
+    }
+    for x in [-8.5, 8.5] {
+        // Place the lamps on the existing picnic-table footprint.
+        fixture(&lantern_base, &enamel, Vec3::new(x + 0.86, 0.99, -2.64));
+        fixture(&lantern_glass, &diffuser, Vec3::new(x + 0.86, 1.07, -2.64));
+        fixture(&lantern_base, &enamel, Vec3::new(x + 0.86, 1.16, -2.64));
+    }
+
+    for (at, intensity, range) in [
+        (Vec3::new(0., 3.32, 13.83), SHELTER_LIGHT, 9.),
+        (Vec3::new(0., 3.68, 8.8), SHELTER_LIGHT * 0.69, 8.5),
+        (Vec3::new(-7.64, 1.38, -2.64), PICNIC_LIGHT, 3.9),
+        (Vec3::new(9.36, 1.38, -2.64), PICNIC_LIGHT, 3.9),
+        (Vec3::new(-14., 2.5, -19.2), 20_000., 6.7),
+    ] {
+        commands.spawn((
+            PointLight {
+                color: Color::srgb(1., 0.69, 0.37),
+                intensity,
+                range,
+                radius: 0.5,
+                shadow_maps_enabled: false,
+                ..default()
+            },
+            Transform::from_translation(at),
+            ChildOf(root),
+        ));
+    }
+}
+
 fn in_slice(x: f32, z: f32) -> bool {
     (x.abs() < 6. && (4.5..16.).contains(&z))
         || ((x.abs() - 8.5).abs() < 4. && (-5.5..1.).contains(&z))

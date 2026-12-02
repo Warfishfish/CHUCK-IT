@@ -321,18 +321,35 @@ pub fn post_fx() -> impl Bundle {
 /// A texture-free sky gradient for the polished Pop lighting. A single unlit draw,
 /// no shadows or reflections; keep it centred on the eye so walking never reaches it.
 #[derive(Component)]
-pub struct AfternoonSky;
+pub struct AfternoonSky(bool);
 
 pub fn spawn_afternoon_sky(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
+    dusk: bool,
 ) {
     use bevy::mesh::VertexAttributeValues;
-    let mut mesh = Sphere::new(180.0).mesh().uv(48, 24);
+    let mut mesh = if dusk {
+        Sphere::new(180.0).mesh().uv(128, 80)
+    } else {
+        Sphere::new(180.0).mesh().uv(48, 24)
+    };
     if let Some(VertexAttributeValues::Float32x3(positions)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION) {
         let colours: Vec<[f32; 4]> = positions.iter().map(|p| {
             let height = (p[1] / 180.0).max(0.0);
+            if dusk {
+                let horizon = Vec3::new(0.43, 0.30, 0.40);
+                let cobalt = Vec3::new(0.072, 0.13, 0.29);
+                let base = horizon.lerp(cobalt, (height / 0.45).clamp(0., 1.).powf(0.68));
+                let azimuth = p[0].atan2(p[2]);
+                let wind = (azimuth * 5.).sin() * 0.34 + (azimuth * 11.).cos() * 0.19;
+                let streak = (height * 89. + wind * 3.).sin().max(0.).powf(5.)
+                    * (1. - ((height - 0.155 - wind * 0.06) / 0.17).abs()).max(0.);
+                let rose = Vec3::new(0.68, 0.32, 0.34);
+                let c = base.lerp(rose, streak * 0.32);
+                return [c.x, c.y, c.z, 1.];
+            }
             let t = (height / 0.7).clamp(0.0, 1.0).powf(if crate::backyard_finish::enabled(){0.85}else{0.5});
             let horizon = if crate::backyard_finish::enabled(){crate::backyard_finish::SKY_HORIZON}else{Vec3::new(0.73, 0.86, 0.94)};
             let zenith = if crate::backyard_finish::enabled(){crate::backyard_finish::SKY_ZENITH}else{Vec3::new(0.24, 0.47, 0.76)};
@@ -345,7 +362,8 @@ pub fn spawn_afternoon_sky(
         mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colours);
     }
     commands.spawn((
-        AfternoonSky,
+        AfternoonSky(dusk),
+        if dusk { Visibility::Hidden } else { Visibility::Inherited },
         Mesh3d(meshes.add(mesh)),
         MeshMaterial3d(materials.add(StandardMaterial {
             base_color: Color::WHITE,
@@ -362,11 +380,23 @@ pub fn spawn_afternoon_sky(
 
 pub fn follow_sky(
     camera: Query<&Transform, (With<crate::player::EyeCamera>, Without<AfternoonSky>)>,
-    mut sky: Query<&mut Transform, With<AfternoonSky>>,
+    screen: Res<crate::menu::Screen>,
+    settings: Res<crate::menu::Settings>,
+    game: Res<crate::game::Game>,
+    mut sky: Query<(&AfternoonSky, &mut Transform, &mut Visibility)>,
+    mut clouds: Query<&mut Visibility, (With<crate::yard_scene::Cloud>, Without<AfternoonSky>)>,
 ) {
     if let Ok(camera) = camera.single() {
-        for mut transform in &mut sky {
+        let dusk = crate::servo_finish::dusk_active(*screen, &settings, &game);
+        let mut has_dusk_sky = false;
+        for (palette, mut transform, mut visible) in &mut sky {
             transform.translation = camera.translation;
+            *visible = if palette.0 == dusk { Visibility::Inherited } else { Visibility::Hidden };
+            has_dusk_sky |= palette.0;
+        }
+        let cloud_visibility = if dusk && has_dusk_sky { Visibility::Hidden } else { Visibility::Inherited };
+        for mut visible in &mut clouds {
+            if *visible != cloud_visibility { *visible = cloud_visibility; }
         }
     }
 }

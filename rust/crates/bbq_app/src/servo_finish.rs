@@ -4,20 +4,16 @@ use bevy::image::{ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
 use bevy::render::render_resource::TextureFormat;
 use crate::lighting::{self, DisplayRaw, Grade, LookMode, Rig};
 
-// Concept direction: warm sun, cool readable shade and stronger material colour separation.
-// All values are scoped to the polished Pop Smoko scene and its menu overview.
+// Blue-hour fill keeps players and the road readable between the warm fixtures.
 pub const SERVO_RIG: Rig = Rig {
-    // Low, amber sun and warm ground bounce echo the concept's late-afternoon palette.
-    // Cool sky fill opens the shade; moderated grading keeps red earth warm without washing
-    // the cool eskies and thrown items toward orange.
-    sky: 0xa8c7ed, ground: 0xa39883, hemi: 0.96,
-    sun: 0xffd3a5, sun_intensity: 0.98,
-    grade: Grade { saturation: 1.14, warmth: 0.006, contrast: 1.015, vignette: 0.008 },
+    sky: 0x9cb9ee, ground: 0x908294, hemi: 0.81,
+    sun: 0xf3b58f, sun_intensity: 0.26,
+    grade: Grade { saturation: 0.99, warmth: -0.008, contrast: 1.035, vignette: 0.014 },
 };
-pub const SUN_POSITION: Vec3 = Vec3::new(24.0, 29.0, 16.0);
-pub const DISTANT_HAZE: u32 = 0xd1d2cc;
-pub const HAZE_START: f32 = 55.0;
-pub const HAZE_END: f32 = 150.0;
+pub const SUN_POSITION: Vec3 = Vec3::new(24.0, 7.0, 16.0);
+pub const DISTANT_HAZE: u32 = 0x575f89;
+pub const HAZE_START: f32 = 42.0;
+pub const HAZE_END: f32 = 133.0;
 pub const TEXTURE_ANISOTROPY: u16 = 8;
 
 // Cool skylight inside the verandah, warm sun across the lawn, and softer distant scenery.
@@ -48,6 +44,10 @@ impl Plugin for ServoFinishPlugin {
             .add_systems(Update, (sync_lighting, filter_imported_textures));
     }
 }
+pub fn dusk_active(screen: crate::menu::Screen, settings: &crate::menu::Settings, game: &crate::game::Game) -> bool {
+    crate::menu::displayed_mode(screen, settings, game) == bbq_core::GameMode::Smoko
+}
+
 fn sync_lighting(
     screen: Res<crate::menu::Screen>, settings: Res<crate::menu::Settings>,
     game: Res<crate::game::Game>, look: Res<LookMode>, mut saved: ResMut<SavedLook>,
@@ -95,7 +95,11 @@ fn sync_lighting(
                 } else {
                     SERVO_RIG
                 };
-                (rig, SUN_POSITION, DISTANT_HAZE, HAZE_START, HAZE_END)
+                if baseline {
+                    (rig, Vec3::new(24., 29., 16.), 0xd1d2cc, 55., 150.)
+                } else {
+                    (rig, SUN_POSITION, DISTANT_HAZE, HAZE_START, HAZE_END)
+                }
             }
         };
         let (ambient, fill, _)=lighting::hemisphere_from_rig(rig);

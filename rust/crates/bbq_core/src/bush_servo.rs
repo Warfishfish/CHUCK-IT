@@ -58,7 +58,7 @@ pub const ROAD_INNER_RADIUS: f32 = 16.5;
 pub const ROAD_OUTER_RADIUS: f32 = 19.0;
 pub const ROAD_DASH_RADIUS: f32 = (ROAD_INNER_RADIUS + ROAD_OUTER_RADIUS) * 0.5;
 // Ground tuning: the baked colour maps carry the palette.
-const DIRT: u32 = 0xffffff;
+const DIRT: u32 = 0xeed2c5;
 const GROUND_STONES: usize = 96;
 const TIMBER: u32 = 0x956b43;
 const CREAM: u32 = 0xe7d3ac;
@@ -169,7 +169,7 @@ pub fn parts_with_shelter(procedural_shelter: bool)->Vec<Part> {
     // One opaque irregular annulus: worn asphalt receives normal ground shadows.
     // Purely visual; movement and projectile collision remain the shared flat ground.
     let road=Part::new(Shape::Ring{inner:ROAD_INNER_RADIUS,outer:ROAD_OUTER_RADIUS,seg:ROAD_SEGMENTS as u32},
-        Surface::matt(0xffffff).textured(Tex::ServoRoad).no_shadow())
+        Surface::matt(0xe6e8ee).textured(Tex::ServoRoad).no_shadow())
         .at(0.,0.008,ROAD_CENTRE_Z).turn(-FRAC_PI_2,0.,0.);
     p.push(road);
     // Thin, worn shoulder paint follows the exact road curve. Two continuous strips avoid
