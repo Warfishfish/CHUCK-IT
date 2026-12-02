@@ -16,6 +16,8 @@
 
 ## Already in the game ✅
 
+- Blobs have smaller inset eyes, a matte finish and softer facial details. Customise → Outfits includes Servo Workwear, with a green canvas shirt, pocket flaps, rolled cuffs, charcoal shorts and dusty boots. The preset saves and travels with the player's appearance. Prototype 0.23.86.
+
 - Bush Servo dusk has fuller eucalyptus canopies, amber shop glazing, under-awning lights and detailed window frames. Shelter and picnic timber have deeper grain and weathering, and the asphalt has visible aggregate and repaired seams. Prototype 0.23.85.
 
 - Bush Servo dusk adds amber light on the dirt around the shelter, brighter eave fixtures, post hardware, and Blender-modelled sandstone chips and dry grass along the shoulder. Prototype 0.23.84.

@@ -157,9 +157,9 @@ fn active_team_counts(settings: &Settings) -> [usize; 4] {
 pub static NO_SAVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Command-line flags that mean "this is a test run".
-pub const TEST_FLAGS: [&str; 25] = [
+pub const TEST_FLAGS: &[&str] = &[
     "--shot", "--net-host", "--net-join", "--net-play", "--net-ready", "--net-give", "--net-throw", "--server", "--name", "--hair",
-    "--mouth", "--brows", "--body", "--belly", "--char", "--legs", "--pose", "--swim", "--swim-dive", "--shorts", "--singlet", "--shorts-col", "--hat", "--hat-col", "--dirt",
+    "--outfit", "--mouth", "--brows", "--body", "--belly", "--char", "--legs", "--pose", "--swim", "--swim-dive", "--shorts", "--singlet", "--shorts-col", "--hat", "--hat-col", "--dirt",
 ];
 
 /// The settings text: a file on the desktop, the browser's local storage on the web.
@@ -896,7 +896,7 @@ fn look_panel(c: &mut ChildSpawnerCommands) {
         });
         p.spawn(legend("Outfits"));
         p.spawn(row(6.0)).with_children(|r| {
-            for (i,name) in ["Bush worker", "Pool party", "Footy arvo"].iter().enumerate() {
+            for (i,name) in ["Bush worker", "Pool party", "Footy arvo", "Servo Workwear"].iter().enumerate() {
                 button(r, Action::LookOutfit(i as u8), name, None);
             }
         });
@@ -1401,6 +1401,9 @@ fn apply_loaded_settings(mut settings: ResMut<Settings>, mut player: ResMut<Play
             settings.character = *ch; // the Customise preview shows it too (never saved: a test flag)
         }
     }
+    if args.windows(2).any(|pair| pair[0] == "--outfit" && pair[1] == "servo") {
+        settings.look = settings.look.outfit(3);
+    }
     // `--name NAME` (testing two copies on one computer)
     if let Some(n) = args.iter().position(|a| a == "--name").and_then(|i| args.get(i + 1)) {
         settings.name = n.chars().take(14).collect();
@@ -1477,7 +1480,9 @@ fn test_looks(mut game: ResMut<Game>) {
     let shorts = args.iter().position(|a| a == "--shorts").and_then(|i| args.get(i + 1)).and_then(|m| bbq_core::appearance::Shorts::from_name(m));
     let hat = args.iter().position(|a| a == "--hat").and_then(|i| args.get(i + 1)).and_then(|m| bbq_core::appearance::Hat::from_name(m));
     let legs = args.iter().position(|a| a == "--legs").and_then(|i| args.get(i + 1)).and_then(|m| bbq_core::appearance::Legs::from_name(m));
+    let workwear = args.windows(2).any(|pair| pair[0] == "--outfit" && pair[1] == "servo");
     for d in &mut game.dummies {
+        if workwear { d.look = d.look.outfit(3); }
         if let Some(l) = legs {
             d.look.legs = l;
         }

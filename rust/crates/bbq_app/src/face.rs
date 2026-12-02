@@ -108,6 +108,36 @@ pub struct ShortsPiece {
     pub kind: bbq_core::appearance::Shorts,
 }
 
+/// Optional uniform geometry and the sandals it replaces.
+#[derive(Component, Clone, Copy)]
+pub(crate) struct WorkwearPiece {
+    pub owner: FaceOwner,
+    pub uniform: bool,
+}
+
+fn sync_workwear(
+    game: Res<Game>,
+    settings: Res<Settings>,
+    online: Option<Res<crate::online::Online>>,
+    mut pieces: Query<(&WorkwearPiece, &mut Visibility)>,
+) {
+    for (piece, mut visibility) in &mut pieces {
+        let look = match piece.owner {
+            FaceOwner::Preview => Some(settings.look),
+            FaceOwner::Blob(i) => game.dummies.get(i).map(|blob| blob.look),
+            FaceOwner::Lobby(id) => online.as_deref()
+                .and_then(|online| crate::lobby::lobby_look(online, &settings, id))
+                .map(|entry| entry.1),
+        };
+        let Some(look) = look else { continue };
+        visibility.set_if_neq(if look.wears_workwear() == piece.uniform {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+    }
+}
+
 /// A mesh that wears one of the look's colours.
 #[derive(Component, Clone, Copy)]
 pub struct LookTint {
@@ -295,7 +325,7 @@ pub struct FacePlugin;
 impl Plugin for FacePlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, make_kit)// after Update, so a model swapped or thrown away this frame is already gone
-            .add_systems(PostUpdate, (rig_head_forms, shape_heads, sync_faces, wobble_mouths, sync_tints, gradient_skin, sync_shorts).chain().after(crate::legs::rig_legs).before(bevy::transform::TransformSystems::Propagate));
+            .add_systems(PostUpdate, (rig_head_forms, shape_heads, sync_faces, wobble_mouths, sync_tints, gradient_skin, sync_workwear, sync_shorts).chain().after(crate::legs::rig_legs).before(bevy::transform::TransformSystems::Propagate));
     }
 }
 
@@ -637,7 +667,7 @@ fn sync_faces(
             parts.push((on_face(0.0, -0.45, 0.0), mouth, true));
         }
         // a sunburnt nose between the eyes and the mouth
-        parts.push((on_face(0.0, -0.1, 0.0), vec![Blip { at: Vec3::ZERO, size: Vec3::new(0.3, 0.26, 0.34), colour: Colour::Nose }], false));
+        parts.push((on_face(0.0, -0.12, 0.0), vec![Blip { at: Vec3::ZERO, size: Vec3::new(0.125, 0.101, 0.054), colour: Colour::Nose }], false));
         let hat = hat_shape(look.hat);
         let hair = if hat.is_empty() { hair_shape(look.hair) } else { Vec::new() };
         if !hat.is_empty() {
@@ -667,6 +697,7 @@ fn sync_faces(
             }
             for (tf, pieces, is_mouth) in smooth {
                 if pieces.is_empty() { continue; }
+                let tf = tf.with_scale(if is_mouth { Vec3::new(0.75, 0.68, 0.58) } else { Vec3::new(0.72, 0.57, 0.69) });
                 let mut root = commands.spawn((tf, Visibility::default(), ChildOf(head), MouthRoot { owner: node.owner, mouth: is_mouth }));
                 if let Some(l) = node.layer { root.insert(RenderLayers::layer(l)); }
                 let root = root.id();
@@ -907,12 +938,15 @@ fn shape_heads(
 
 /// The meshes share paint between every instance of the same shape and clothing.
 #[derive(Component)]
-struct FinishPaint;
+struct FinishPaint {
+    source: Handle<Mesh>,
+    paint: Paint,
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Paint {
     Skin,
-    Cheeks,
+    Canvas,
     EggSinglet,
     GumdropSinglet,
 }
@@ -920,28 +954,38 @@ enum Paint {
 fn gradient_skin(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
-    q: Query<(Entity, &LookTint, &Mesh3d), Without<FinishPaint>>,
+    q: Query<(Entity, &LookTint, &Mesh3d, Option<&FinishPaint>)>,
+    game: Res<Game>,
     settings: Res<Settings>,
     cast: Res<crate::characters::Cast>,
     online: Option<Res<crate::online::Online>>,
     mut cache: Local<std::collections::HashMap<(AssetId<Mesh>, Paint), Handle<Mesh>>>,
 ) {
     if bbq_core::finish::DETAIL_LEVEL == 0 { return; }
-    for (entity, tint, handle) in &q {
+    for (entity, tint, handle, previous) in &q {
         let character = owner_character(tint.owner, &settings, &cast, online.as_deref());
+        let workwear = tint.part == TintPart::Singlet && match tint.owner {
+            FaceOwner::Preview => settings.look.wears_workwear(),
+            FaceOwner::Blob(i) => game.dummies.get(i).is_some_and(|d| d.look.wears_workwear()),
+            FaceOwner::Lobby(id) => online.as_deref()
+                .and_then(|o| crate::lobby::lobby_look(o, &settings, id))
+                .is_some_and(|l| l.1.wears_workwear()),
+        };
         let paint = match (tint.part, character) {
+            (TintPart::Singlet, _) if workwear || previous.is_some() && !matches!(character, Some(Character::Egg | Character::Gumdrop)) => Paint::Canvas,
             (TintPart::Singlet, Some(Character::Egg)) => Paint::EggSinglet,
             (TintPart::Singlet, Some(Character::Gumdrop)) => Paint::GumdropSinglet,
-            (TintPart::Head, Some(Character::Egg | Character::Gumdrop)) => Paint::Cheeks,
             (TintPart::Body | TintPart::Head, _) => Paint::Skin,
             _ => continue,
         };
-        let key = (handle.0.id(), paint);
+        if previous.is_some_and(|p| p.paint == paint) { continue; }
+        let source = previous.map_or_else(|| handle.0.clone(), |p| p.source.clone());
+        let key = (source.id(), paint);
         if let Some(mesh) = cache.get(&key) {
-            commands.entity(entity).insert((Mesh3d(mesh.clone()), FinishPaint));
+            commands.entity(entity).insert((Mesh3d(mesh.clone()), FinishPaint { source, paint }));
             continue;
         }
-        let Some(mut mesh) = meshes.get(&handle.0).cloned() else { continue; };
+        let Some(mut mesh) = meshes.get(&source).cloned() else { continue; };
         let Some(bevy::mesh::VertexAttributeValues::Float32x3(positions)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION) else { continue; };
         let (lo, hi) = positions.iter().copied().map(Vec3::from_array).fold(
             (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY)),
@@ -954,7 +998,7 @@ fn gradient_skin(
         mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colors);
         let mesh = meshes.add(mesh);
         cache.insert(key, mesh.clone());
-        commands.entity(entity).insert((Mesh3d(mesh), FinishPaint));
+        commands.entity(entity).insert((Mesh3d(mesh), FinishPaint { source, paint }));
     }
 }
 
@@ -978,17 +1022,8 @@ fn paint_colour(paint: Paint, uvw: Vec3) -> [f32; 4] {
             teal.lerp(ivory, band(0.34, 0.62, uvw.y))
                 .lerp(gold, band(0.15, 0.33, uvw.y))
         }
-        Paint::Skin | Paint::Cheeks => {
-            let shade = 1.0 - bbq_core::finish::GRADIENT_DEPTH * (1.0 - uvw.y)
-                * bbq_core::finish::DETAIL_LEVEL.min(2) as f32;
-            let blush = if paint == Paint::Cheeks {
-                let x = ((uvw.x - 0.5).abs() - 0.25) / 0.125;
-                let y = (uvw.y - 0.41) / 0.13;
-                (-x*x-y*y).exp() * ((uvw.z - 0.60) / 0.23).clamp(0.0, 1.0)
-            } else { 0.0 };
-            Vec3::new((shade + blush * 0.34).min(1.0), shade * (1.0 - blush * 0.32),
-                shade * (1.0 - blush * 0.18))
-        }
+        Paint::Canvas => Vec3::ONE,
+        Paint::Skin => Vec3::splat(1.0 - 0.055 * (1.0 - uvw.y)),
     };
     [rgb.x, rgb.y, rgb.z, 1.0]
 }

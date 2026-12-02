@@ -312,7 +312,7 @@ fn spawn_model(
                             n if n.starts_with("Hand") => 0.013,
                             n if n.starts_with("Foot") => 0.013,
                             n if n.starts_with("Singlet") || n.starts_with("Shorts_") => 0.010,
-                            "Head" | "Torso" | "Belly" => 0.016,
+                            "Head" | "Torso" | "Belly" => 0.007,
                             // The Body container includes eyes and every other part. Outlining
                             // its descendants duplicates shells and draws stray rings on eyes.
                             _ => continue,
@@ -1986,7 +1986,7 @@ fn animate_face_and_feet(
         let idle = (t * 1.3 + if e.right { 1.0 } else { 0.0 } + b.0 as f32).sin() * 0.003;
         // floaty eyes also drift side to side with the stride, a beat behind
         let sway = (drive[b.0].phase * 0.5 - 0.8).sin() * st.sway * walk(b.0);
-        let off = e.off + Vec3::new(sway, idle, 0.0);
+        let off = (e.off + Vec3::new(sway, idle, 0.0)) * 0.20;
         tf.translation = e.base + off;
         tf.scale = Vec3::ONE;
         if st.squash > 0.0 {

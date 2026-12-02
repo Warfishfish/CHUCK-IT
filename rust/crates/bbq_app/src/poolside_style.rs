@@ -28,10 +28,8 @@ pub fn apron_weight(x: f32, z: f32) -> f32 {
 pub fn satin(colour: Color) -> StandardMaterial {
     StandardMaterial {
         base_color: colour,
-        perceptual_roughness: 0.62,
-        reflectance: 0.28,
-        clearcoat: 0.12,
-        clearcoat_perceptual_roughness: 0.56,
+        perceptual_roughness: 0.92,
+        reflectance: 0.24,
         ..default()
     }
 }
