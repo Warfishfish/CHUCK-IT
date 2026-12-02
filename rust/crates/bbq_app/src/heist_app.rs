@@ -499,27 +499,37 @@ fn sync_heist_props(
     commands.spawn((Mesh3d(meshes.add(Cuboid::new(3.0,0.10,3.0))),MeshMaterial3d(mats.add(StandardMaterial{
         base_color:hex(0xb89142),perceptual_roughness:0.8,..default()
     })),Transform::from_xyz(at.x,0.07,at.z),HeistProp,Hatch));
-    let stitch = bbq_core::heist_rooms::rooms(teams)[1];
-    let point = |x, y, z| {
-        let p = stitch.at(x, z);
-        Vec3::new(p.x, y, p.z)
-    };
-    // A warm, room-sized wash from above the left jamb and a smaller bench light.
-    for (origin, target, color, intensity, range, angle) in [
-        (point(-2.65, 4.25, 1.4), point(0.6, 0.35, -2.1), 0xffcb91, 9000., 8.5, 0.68),
-        (point(-1.81, 1.65, -2.60), point(-1.24, 1.0, -2.66), 0xffd58f, 120., 1.65, 0.66),
+    let rooms = bbq_core::heist_rooms::rooms(teams);
+    // Local light positions follow room rotation across the three maze layouts.
+    for (index, origin, target, color, intensity, range, angle) in [
+        (0, [-2.14, 1.96, -2.65], [-0.82, 0.98, -2.73], 0xffbf74, 490., 3.8, 0.77),
+        (0, [-2.3, 4.1, 1.2], [0.3, 0.1, -1.9], 0xffd49c, 10800., 8.0, 0.68),
+        (1, [-2.65, 4.25, 1.4], [0.6, 0.35, -2.1], 0xffcb91, 9000., 8.5, 0.68),
+        (1, [-1.81, 1.65, -2.60], [-1.24, 1.0, -2.66], 0xffd58f, 120., 1.65, 0.66),
+        (2, [2.0, 3.65, 0.65], [0., 0.4, -2.4], 0x9ae8e3, 6500., 7.0, 0.67),
+        (3, [-2.10, 1.78, -3.10], [-1.55, 0.92, -2.36], 0xb7d6ff, 320., 2.65, 0.72),
+        (3, [2.10, 1.78, -3.10], [1.55, 0.92, -2.36], 0xb7d6ff, 320., 2.65, 0.72),
+        (3, [-2.25, 3.75, 0.8], [0.65, 0.4, -1.6], 0xc7d8ff, 6800., 7.5, 0.65),
     ] {
-        commands.spawn((SpotLight {
-            color: hex(color),
-            intensity,
-            range,
-            inner_angle: angle * 0.45,
-            outer_angle: angle,
-            ..default()
-        }, Transform::from_translation(origin).looking_at(target, Vec3::Y), HeistProp));
+        let point = |[x, y, z]: [f32; 3]| {
+            let p = rooms[index].at(x, z);
+            Vec3::new(p.x, y, p.z)
+        };
+        commands.spawn((
+            SpotLight {
+                color: hex(color),
+                intensity,
+                range,
+                inner_angle: angle * 0.45,
+                outer_angle: angle,
+                ..default()
+            },
+            Transform::from_translation(point(origin)).looking_at(point(target), Vec3::Y),
+            HeistProp,
+        ));
     }
     let panel = bbq_core::looks_yard::sliding_panel();
-    for (i, room) in bbq_core::heist_rooms::rooms(teams).into_iter().enumerate() {
+    for (i, room) in rooms.into_iter().enumerate() {
         let wall = room.panel(yard.0.panels[i]);
         let at = Transform::from_xyz((wall.x0 + wall.x1) * 0.5, 0., (wall.z0 + wall.z1) * 0.5);
         let entity = cache.spawn_parts(&mut commands, &panel, &mut meshes, &mut mats, at);
