@@ -1,6 +1,7 @@
 //! Local-space prop kits for the four hidden Heist workshops.
 use super::{HALF_PI, PI, Part, Quat, Shape, Tex, V3, cuboid, cyl, matt, orb};
-use crate::heist_rooms::{self, FRONT, HEIGHT, Room, WIDTH};
+use crate::heist_rooms::{self, DOOR_X, FRONT, HEIGHT, Room, WIDTH};
+use crate::looks::Surface;
 const INK: u32 = 0x26363c;
 const BRASS: u32 = 0xe9ae48;
 const MILK: u32 = 0xffe5ac;
@@ -58,9 +59,78 @@ fn trunk(v: &mut Vec<Part>, at: [f32; 3], size: [f32; 3], colour: u32) {
     ));
 }
 
+fn timber_spool() -> Surface {
+    matt(0xffdb9e).material(Tex::Wood, 1.)
+}
+
+fn stitch_fittings(v: &mut Vec<Part>) {
+    let timber = matt(0xd7a473).material(Tex::Wood, 0.65);
+    let pegboard = matt(0xd0a37d).textured(Tex::StitchPegboard);
+    // The jambs sit against the existing wall faces, along the edges of its opening.
+    for x in [DOOR_X - WIDTH * 0.5 - 0.09, DOOR_X + WIDTH * 0.5 + 0.09] {
+        v.push(cuboid(0.18, HEIGHT, 0.07, timber, x, HEIGHT * 0.5, FRONT - 0.28).bevel(0.025));
+        v.push(block([0.19, 0.22, 0.075], [x, 0.13, FRONT - 0.285], INK));
+    }
+    v.push(cuboid(3.2, 0.16, 0.50, timber, DOOR_X, HEIGHT + 0.04, FRONT).bevel(0.035));
+
+    v.push(block([4.78, 0.92, 0.11], [0., 1.50, -3.28], INK));
+    v.push(Part::new(Shape::Quad { w: 4.60, h: 0.78 }, pegboard).at(0., 1.50, -3.219));
+
+    let enamel = Surface::shiny(0x365b55, 0xffffff, 10.);
+    let x = -2.08;
+    let z = -2.52;
+    v.push(cyl(0.20, 0.22, 0.064, 16, enamel, x, 1.024, z).bevel(0.015));
+    for (start, end) in [
+        (V3::new(x, 1.05, z), V3::new(x - 0.13, 1.44, z - 0.06)),
+        (
+            V3::new(x - 0.13, 1.44, z - 0.06),
+            V3::new(x + 0.19, 1.81, z - 0.08),
+        ),
+    ] {
+        let delta = end - start;
+        let mid = (start + end) * 0.5;
+        v.push(
+            cuboid(0.055, delta.len(), 0.05, enamel, mid.x, mid.y, mid.z).turn(
+                0.,
+                0.,
+                (-delta.x).atan2(delta.y),
+            ),
+        );
+        v.push(orb(0.047, matt(BRASS), end.x, end.y, end.z));
+    }
+    v.push(cyl(0.072, 0.17, 0.17, 20, enamel, x + 0.24, 1.74, z - 0.08).turn(0., 0., 0.36));
+    v.push(
+        cyl(
+            0.14,
+            0.14,
+            0.018,
+            20,
+            matt(0xffe7ad).unlit(),
+            x + 0.27,
+            1.66,
+            z - 0.08,
+        )
+        .turn(0., 0., 0.36),
+    );
+}
+
 fn workshop(i: usize) -> Vec<Part> {
     let mut v = Vec::new();
     let paint = PAINT[i];
+    let stitch = i == 1;
+    let bench = if stitch {
+        matt(0xf1b379).material(Tex::Wood, 0.65)
+    } else {
+        matt(WOOD)
+    };
+    let runner = if stitch {
+        matt(0xc67a81).material(Tex::Fabric, 1.0)
+    } else {
+        matt(paint)
+    };
+    if stitch {
+        stitch_fittings(&mut v);
+    }
     for (x, width) in [(-3.125, 1.05), (1.925, 3.45)] {
         v.push(block([width, HEIGHT, 0.5], [x, 1.6, FRONT], 0x31545a));
         v.push(block([width, 0.2, 0.54], [x, 3.09, FRONT], 0xd5bb83));
@@ -85,7 +155,7 @@ fn workshop(i: usize) -> Vec<Part> {
         4.1,
         0.018,
         3.38,
-        matt(paint).no_shadow(),
+        runner.no_shadow(),
         0.,
         0.046,
         0.12,
@@ -127,9 +197,14 @@ fn workshop(i: usize) -> Vec<Part> {
     }
     // A continuous counter with inset drawers supports the collection.
     v.push(block([4.8, 0.87, 1.15], [0., 0.45, -2.85], INK));
-    v.push(block([4.85, 0.13, 1.25], [0., 0.925, -2.85], WOOD));
+    v.push(cuboid(4.85, 0.13, 1.25, bench, 0., 0.925, -2.85).bevel(0.055));
     for x in [-1.56, 0., 1.56] {
-        v.push(block([1.44, 0.63, 0.055], [x, 0.47, -2.26], paint));
+        let drawer = if stitch {
+            Surface::shiny(0xab475a, 0xffffff, 8.)
+        } else {
+            matt(paint)
+        };
+        v.push(cuboid(1.44, 0.63, 0.055, drawer, x, 0.47, -2.26).bevel(0.035));
         v.push(block([0.43, 0.07, 0.055], [x, 0.58, -2.21], BRASS));
         match i {
             0 => {
@@ -144,7 +219,10 @@ fn workshop(i: usize) -> Vec<Part> {
                 }
             }
             1 => {
-                for p in crate::looks::teddy() {
+                for mut p in crate::looks::teddy() {
+                    if p.surface.color != 0x24160c {
+                        p.surface = p.surface.textured(Tex::Fabric).repeating(3., 2.);
+                    }
                     v.push(p.inside(V3::new(x - 0.18, 1.38, -2.78), Quat::IDENTITY, 1.35));
                 }
                 for (r, h, y, c) in [
@@ -152,7 +230,12 @@ fn workshop(i: usize) -> Vec<Part> {
                     (0.23, 0.06, 1.04, MILK),
                     (0.23, 0.06, 1.52, MILK),
                 ] {
-                    v.push(cyl(r, r, h, 16, matt(c), x + 0.43, y, -2.78));
+                    let surface = if c == paint {
+                        matt(0xbd5864).textured(Tex::StitchThread).repeating(3., 1.)
+                    } else {
+                        timber_spool()
+                    };
+                    v.push(cyl(r, r, h, 20, surface, x + 0.43, y, -2.78).bevel(0.012));
                 }
             }
             2 => {

@@ -117,6 +117,8 @@ pub enum Tex {
     /// Distinct, close-cut field turf used by Teddy Heist.
     HeistTurf,
     HeistRoom(u8),
+    StitchPegboard,
+    StitchThread,
     HeistPosterMissing,
     HeistPosterGumdrop,
     HeistPosterDazza,
@@ -201,6 +203,8 @@ impl Tex {
             Tex::Lawn => "lawn_overhaul.png",
             Tex::RaceLawn => "lawn.png",
             Tex::HeistRoom(i) => ["honey.png", "stitch.png", "radio.png", "stash.png"][i as usize],
+            Tex::StitchPegboard => "stitch_pegboard.png",
+            Tex::StitchThread => "stitch_thread.png",
             Tex::HeistTurf => "heist_turf.png",
             Tex::HeistPosterMissing => "heist_poster_0.png",
             Tex::HeistPosterGumdrop => "heist_poster_1.png",
@@ -248,7 +252,7 @@ impl Tex {
         }
     }
 
-    pub const ALL: [Tex; 59] = [
+    pub const ALL: [Tex; 61] = [
         Tex::ServoDirt, Tex::ServoRoad, Tex::SignServo,
         Tex::PostcardBbq, Tex::PostcardServo, Tex::PostcardHeist, Tex::PostcardRoof, Tex::PostcardSiding,
         Tex::VpLabel,
@@ -256,6 +260,7 @@ impl Tex {
         Tex::Lawn,
         Tex::RaceLawn,
         Tex::HeistTurf,
+        Tex::StitchPegboard, Tex::StitchThread,
         Tex::HeistRoom(0), Tex::HeistRoom(1), Tex::HeistRoom(2), Tex::HeistRoom(3),
         Tex::HeistPosterMissing,
         Tex::HeistPosterGumdrop,

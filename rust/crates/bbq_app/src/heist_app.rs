@@ -499,6 +499,25 @@ fn sync_heist_props(
     commands.spawn((Mesh3d(meshes.add(Cuboid::new(3.0,0.10,3.0))),MeshMaterial3d(mats.add(StandardMaterial{
         base_color:hex(0xb89142),perceptual_roughness:0.8,..default()
     })),Transform::from_xyz(at.x,0.07,at.z),HeistProp,Hatch));
+    let stitch = bbq_core::heist_rooms::rooms(teams)[1];
+    let point = |x, y, z| {
+        let p = stitch.at(x, z);
+        Vec3::new(p.x, y, p.z)
+    };
+    // A warm, room-sized wash from above the left jamb and a smaller bench light.
+    for (origin, target, color, intensity, range, angle) in [
+        (point(-2.65, 4.25, 1.4), point(0.6, 0.35, -2.1), 0xffcb91, 9000., 8.5, 0.68),
+        (point(-1.81, 1.65, -2.60), point(-1.24, 1.0, -2.66), 0xffd58f, 120., 1.65, 0.66),
+    ] {
+        commands.spawn((SpotLight {
+            color: hex(color),
+            intensity,
+            range,
+            inner_angle: angle * 0.45,
+            outer_angle: angle,
+            ..default()
+        }, Transform::from_translation(origin).looking_at(target, Vec3::Y), HeistProp));
+    }
     let panel = bbq_core::looks_yard::sliding_panel();
     for (i, room) in bbq_core::heist_rooms::rooms(teams).into_iter().enumerate() {
         let wall = room.panel(yard.0.panels[i]);

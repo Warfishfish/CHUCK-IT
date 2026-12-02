@@ -16,6 +16,8 @@
 
 ## Already in the game ✅
 
+- Stitch Works in Teddy Heist has warm angled lighting, a timber doorway frame, a recessed sewing pegboard and a working task light. Timber grain, satin drawer paint, felt and wound thread give the workbench more depth. Prototype 0.23.81.
+
 - Teddy Heist in the desktop and full browser game has four hidden rooms in every two-, three- and four-team maze. Approach a brass paw from either side to slide the wall open. Honey Reserve, Stitch Works, Radio Den and Getaway Depot have themed counters and trunks. Cargo stacks add cover along the wider corridors. The host shares panel positions with guests using protocol 40. Display bears are decorative. Prototype 0.23.80.
 
 - Browser startup checks GPU access before downloading the full game. Startup failures show the engine’s available error detail and a link to Classic.
