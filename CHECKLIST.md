@@ -16,6 +16,8 @@
 
 ## Already in the game ✅
 
+- Bush Servo dusk adds amber light on the dirt around the shelter, brighter eave fixtures, post hardware, and Blender-modelled sandstone chips and dry grass along the shoulder. Prototype 0.23.84.
+
 - Bush Servo at dusk has a cobalt and rose sky, cooler shade across the road and shoulder, amber under-eave fixtures, and working lanterns on the picnic tables. The shelter, road edges and scoring ring remain readable at player height. Prototype 0.23.83.
 
 - Honey Reserve has warm pantry lighting, tiled shelving and amber preserving jars. Radio Den has cool lighting, corrugated panels, patch leads and console indicators. Getaway Depot has blue work lamps, striped steel trim and parcel labels. All three have fitted doorway frames. Prototype 0.23.82.

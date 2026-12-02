@@ -6,8 +6,8 @@ use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 
 // One pool per shelter bay, with smaller lights for the picnic tables.
-const SHELTER_LIGHT: f32 = 64_000.;
-const PICNIC_LIGHT: f32 = 4_700.;
+const SHELTER_LIGHT: f32 = 188_000.;
+const PICNIC_LIGHT: f32 = 12_000.;
 pub const CONTACT_ALPHA: f32 = 0.22;
 pub const CHARACTER_CONTACT_ALPHA: f32 = 0.17;
 #[derive(Component)]
@@ -19,6 +19,7 @@ struct Kit {
     mesh: Handle<Mesh>,
     material: Handle<StandardMaterial>,
     actor: Handle<StandardMaterial>,
+    spill: Handle<StandardMaterial>,
 }
 pub struct ArenaDepthPlugin;
 impl Plugin for ArenaDepthPlugin {
@@ -122,18 +123,44 @@ fn sync(
         NotShadowReceiver,
         ChildOf(root),
     ));
-    let (mesh, mat) = if let Some(k) = kit {
-        (k.mesh.clone(), k.material.clone())
+    let (mesh, mat, spill) = if let Some(k) = kit {
+        (k.mesh.clone(), k.material.clone(), k.spill.clone())
     } else {
         let mesh = meshes.add(contact_mesh());
         let mat = mats.add(material(CONTACT_ALPHA));
+        // A soft, additive colour pass simulates the reflected tube light on dry earth.
+        // Place it under the road paint, shade texture and existing contact shadows.
+        let spill = mats.add(StandardMaterial {
+            base_color: Color::linear_rgba(0.60, 0.24, 0.063, 0.49),
+            alpha_mode: AlphaMode::Add,
+            unlit: true,
+            cull_mode: None,
+            ..default()
+        });
         commands.insert_resource(Kit {
             mesh: mesh.clone(),
             material: mat.clone(),
             actor: mats.add(material(CHARACTER_CONTACT_ALPHA)),
+            spill: spill.clone(),
         });
-        (mesh, mat)
+        (mesh, mat, spill)
     };
+    for (x, z, w, depth) in [
+        (0., 11.6, 6.1, 5.0),
+        (-1.3, 7.4, 4.6, 3.1),
+        (-7.7, -2.7, 2.5, 1.8),
+        (9.3, -2.7, 2.7, 1.9),
+        (-14.0, -18.9, 6.9, 2.8),
+    ] {
+        commands.spawn((
+            Mesh3d(mesh.clone()),
+            MeshMaterial3d(spill.clone()),
+            Transform::from_xyz(x, 0.003, z).with_scale(Vec3::new(w, 1., depth)),
+            NotShadowCaster,
+            NotShadowReceiver,
+            ChildOf(root),
+        ));
+    }
     spawn_fixtures(&mut commands, &mut meshes, &mut mats, root);
     let mut patches = vec![
         (8.5, -2.5, 1.55, 0.85),
@@ -172,12 +199,14 @@ fn spawn_fixtures(
     });
     let diffuser = materials.add(StandardMaterial {
         // Keep the diffuser amber even on graphics profiles without bloom.
-        base_color: Color::srgb(1., 0.74, 0.39),
+        base_color: Color::srgb(1., 0.86, 0.62),
         unlit: true,
         ..default()
     });
     let strip_housing = meshes.add(Cuboid::new(2.15, 0.095, 0.18));
-    let strip_diffuser = meshes.add(Cuboid::new(1.98, 0.033, 0.112));
+    let strip_diffuser = meshes.add(Cuboid::new(1.98, 0.076, 0.14));
+    let post_plate = meshes.add(Cuboid::new(0.24, 0.34, 0.032));
+    let bolt = meshes.add(Sphere::new(0.026).mesh().uv(8, 5));
     let pendant_rod = meshes.add(Cylinder::new(0.025, 0.42));
     let lantern_base = meshes.add(Cylinder::new(0.125, 0.055));
     let lantern_glass = meshes.add(Cylinder::new(0.088, 0.14));
@@ -190,11 +219,29 @@ fn spawn_fixtures(
             ChildOf(root),
         ));
     };
-    for (x, z) in [(-2.53, 13.89), (0., 10.0), (2.53, 13.89)] {
-        // The front strips follow the existing lintel, and the centre strip sits on the ridge beam.
-        let y = if z > 12. { 3.43 } else { 3.94 };
+    for (x, z) in [
+        (-2.53, 13.89),
+        (0., 10.0),
+        (2.53, 13.89),
+        (-2.53, 6.11),
+        (2.53, 6.11),
+    ] {
+        // The outer strips follow the existing lintels, and the centre strip sits on the ridge beam.
+        let y = if z == 10. { 3.94 } else { 3.43 };
         fixture(&strip_housing, &enamel, Vec3::new(x, y, z));
         fixture(&strip_diffuser, &diffuser, Vec3::new(x, y - 0.055, z));
+    }
+    // Exposed steel plates and bolt heads give the stained posts a visible base detail.
+    for (x, z, face) in [(-4., 6., -1.), (4., 6., -1.), (-4., 14., 1.), (4., 14., 1.)] {
+        let front = z + face * 0.14;
+        fixture(&post_plate, &enamel, Vec3::new(x, 0.37, front));
+        for offset in [-0.062, 0.062] {
+            fixture(
+                &bolt,
+                &enamel,
+                Vec3::new(x + offset, 0.45, front + face * 0.020),
+            );
+        }
     }
     for x in [-0.77, 0.77] {
         fixture(&pendant_rod, &enamel, Vec3::new(x, 4.17, 10.));
@@ -207,11 +254,11 @@ fn spawn_fixtures(
     }
 
     for (at, intensity, range) in [
-        (Vec3::new(0., 3.32, 13.83), SHELTER_LIGHT, 9.),
-        (Vec3::new(0., 3.68, 8.8), SHELTER_LIGHT * 0.69, 8.5),
+        (Vec3::new(0., 3.22, 13.5), SHELTER_LIGHT, 9.),
+        (Vec3::new(0., 3.38, 8.8), SHELTER_LIGHT * 0.79, 8.5),
         (Vec3::new(-7.64, 1.38, -2.64), PICNIC_LIGHT, 3.9),
         (Vec3::new(9.36, 1.38, -2.64), PICNIC_LIGHT, 3.9),
-        (Vec3::new(-14., 2.5, -19.2), 20_000., 6.7),
+        (Vec3::new(-14., 2.5, -19.2), 67_000., 7.1),
     ] {
         commands.spawn((
             PointLight {

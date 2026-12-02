@@ -36,7 +36,12 @@ n = 512
 broad, mids, grain = [noise(n, scale) for scale in (4, 11, 68)]
 chalk = smooth(-.55, .74, broad + .27*mids)
 soil = blend([151, 103, 72], [178, 137, 99], chalk)
-soil += (mids*5 + grain*3)[..., None]*[1, .88, .75]
+# Crushed stone and small clay clumps stay visible at boot height. Blend the
+# larger clusters into the dirt so the fine grain does not read like speckled paint.
+gravel = smooth(.28, .72, grain) * smooth(-.38, .42, mids + .27*broad)
+granules = np.random.default_rng(7102).uniform(-1, 1, (n, n))
+soil += (mids*7 + grain*5 + gravel*20 + granules*3)[..., None]*[1, .87, .70]
+soil = blend(soil, [103, 66, 45], smooth(-.5, .85, -grain)*smooth(.06, .78, -mids)*.25)
 output_png('servo_dirt.png', soil)
 
 n = 1024

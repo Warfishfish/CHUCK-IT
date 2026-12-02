@@ -339,15 +339,15 @@ pub fn spawn_afternoon_sky(
         let colours: Vec<[f32; 4]> = positions.iter().map(|p| {
             let height = (p[1] / 180.0).max(0.0);
             if dusk {
-                let horizon = Vec3::new(0.43, 0.30, 0.40);
-                let cobalt = Vec3::new(0.072, 0.13, 0.29);
+                let horizon = Vec3::new(0.54, 0.35, 0.44);
+                let cobalt = Vec3::new(0.096, 0.155, 0.31);
                 let base = horizon.lerp(cobalt, (height / 0.45).clamp(0., 1.).powf(0.68));
                 let azimuth = p[0].atan2(p[2]);
                 let wind = (azimuth * 5.).sin() * 0.34 + (azimuth * 11.).cos() * 0.19;
-                let streak = (height * 89. + wind * 3.).sin().max(0.).powf(5.)
+                let streak = (height * 93. + wind * 1.4).sin().max(0.).powf(4.)
                     * (1. - ((height - 0.155 - wind * 0.06) / 0.17).abs()).max(0.);
-                let rose = Vec3::new(0.68, 0.32, 0.34);
-                let c = base.lerp(rose, streak * 0.32);
+                let rose = Vec3::new(0.73, 0.34, 0.36);
+                let c = base.lerp(rose, streak * 0.53);
                 return [c.x, c.y, c.z, 1.];
             }
             let t = (height / 0.7).clamp(0.0, 1.0).powf(if crate::backyard_finish::enabled(){0.85}else{0.5});

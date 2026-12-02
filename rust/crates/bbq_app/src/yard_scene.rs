@@ -1396,6 +1396,16 @@ fn sync_smoko_map(
         WorldAssetRoot(assets.load(GltfAssetLabel::Scene(0).from_asset("models/smoko_detail_pass.glb"))),
         Transform::default(), ChildOf(e),
     ));
+    // Small hardware and shoulder dressing share the existing shelter footprint.
+    commands.spawn((
+        WorldAssetRoot(assets.load(GltfAssetLabel::Scene(0).from_asset("models/smoko_dusk_details.glb"))),
+        Transform::default(), ChildOf(e),
+    )).observe(|ready: On<bevy::world_serialization::WorldInstanceReady>,
+                children: Query<&Children>, mut commands: Commands| {
+        for entity in children.iter_descendants(ready.entity) {
+            commands.entity(entity).insert(bevy::light::NotShadowCaster);
+        }
+    });
     // A concept-led roadside repair cluster: retired tyres, a sun-faded sign, a parts crate,
     // an old esky and a braced timber rail. It sits beyond the oval's outer shoulder.
     commands.spawn((
