@@ -1,6 +1,6 @@
 {
-  "source_commit": "252ea015fe7a8e57c367c65e2be936450fb869f9",
-  "protocol": 39,
-  "release_date": "2026-11-28",
-  "description": "Poolside toy-like graphics and seated wheelbarrow sway, prototype 0.23.77"
+  "source_commit": "aaab29e5736256b4083f53e634f5334b7ee2f807",
+  "protocol": 40,
+  "release_date": "2026-12-02",
+  "description": "Teddy Heist hidden rooms, sliding walls and cargo cover, prototype 0.23.80"
 }
