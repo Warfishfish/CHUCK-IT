@@ -53,7 +53,13 @@ depth=np.minimum(rad-inner, outer-rad)
 patch, broken, detail = [noise(n, k) for k in (19, 75, 220)]
 tracks=np.exp(-((rad-17.16)/.26)**2)+np.exp(-((rad-18.29)/.23)**2)
 repairs=smooth(.35,.58, patch+.13*broken)*smooth(.04,.37,depth)
-asphalt=np.asarray([64,63,62])+(patch*9+broken*5+detail*4-tracks*7-repairs*8)[...,None]
+# Embedded aggregate and patched tar follow the arc of the bitumen.
+grain_rng=np.random.default_rng(824190)
+aggregate=grain_rng.normal(0, 5.2, (n,n)) + np.maximum(0, detail-.22)*14
+seam_offset=.06*np.sin(angle*19)+.035*np.sin(angle*45+.7)
+seam=np.exp(-((rad-18.06-seam_offset)/.060)**2)*smooth(.09,.58,patch)
+seam+=np.exp(-((rad-17.42+seam_offset*.85)/.045)**2)*smooth(.18,.68,-patch)
+asphalt=np.asarray([64,63,62])+(patch*11+broken*7+detail*4+aggregate-tracks*7-repairs*11-seam*12)[...,None]
 edge_width=.20+.13*np.sin(7*angle+.5)+.13*patch+.10*broken
 washed_edge=1-smooth(-.06,.3,depth-edge_width)
 silt=smooth(.35,.87, patch + .47*broken) * .34

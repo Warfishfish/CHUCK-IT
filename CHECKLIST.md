@@ -16,6 +16,8 @@
 
 ## Already in the game ✅
 
+- Bush Servo dusk has fuller eucalyptus canopies, amber shop glazing, under-awning lights and detailed window frames. Shelter and picnic timber have deeper grain and weathering, and the asphalt has visible aggregate and repaired seams. Prototype 0.23.85.
+
 - Bush Servo dusk adds amber light on the dirt around the shelter, brighter eave fixtures, post hardware, and Blender-modelled sandstone chips and dry grass along the shoulder. Prototype 0.23.84.
 
 - Bush Servo at dusk has a cobalt and rose sky, cooler shade across the road and shoulder, amber under-eave fixtures, and working lanterns on the picnic tables. The shelter, road edges and scoring ring remain readable at player height. Prototype 0.23.83.
