@@ -162,6 +162,7 @@ pub struct RaceSnap {
 pub struct HeistSnap {
     pub banks: [u32; 4],
     pub hatch_open: bool,
+    pub panels: [u8; 4],
     pub tipsy: f32,
     pub requesting: u32,
     pub escort: bool,
@@ -235,6 +236,7 @@ impl WorldSnap {
         if let Some(heist) = &self.heist {
             for banks in heist.banks { w.u32(banks); }
             w.u8(heist.hatch_open as u8);
+            for progress in heist.panels { w.u8(progress); }
             w.f32(heist.tipsy);
             w.u32(heist.requesting);
             w.u8(heist.escort as u8);
@@ -358,6 +360,7 @@ impl WorldSnap {
             Some(HeistSnap {
                 banks: [r.u32()?, r.u32()?, r.u32()?, r.u32()?],
                 hatch_open: r.u8()? != 0,
+                panels: [r.u8()?, r.u8()?, r.u8()?, r.u8()?],
                 tipsy: r.f32()?.clamp(0.0, 4.0),
                 requesting: r.u32()?,
                 escort: r.u8()? != 0,
@@ -468,7 +471,7 @@ mod tests {
     fn sample() -> WorldSnap {
         WorldSnap {
             wheelbarrow: Some(WheelbarrowSnap { at: (4.2,15.8), pusher: 2, rider: 3, balloon: 13, stock: 12, delivery: 0.4, yaw: 1.1, paint: 3 }),
-            heist: Some(HeistSnap { banks: [1, 0, 2, 0], hatch_open: true, tipsy: 1.0, requesting: 42, escort: false }),
+            heist: Some(HeistSnap { banks: [1, 0, 2, 0], hatch_open: true, panels: [0, 64, 180, 255], tipsy: 1.0, requesting: 42, escort: false }),
             charges:vec![(2,0.7,1.5)],flock:vec![(4,2,(1.0,2.0,3.0))],
             magpie:(0,0,(14.0,2.2,23.05)),
             race:vec![],
@@ -553,8 +556,8 @@ mod tests {
     #[test]
     fn a_typical_snapshot_is_small() {
         let bytes = Msg::World(Box::new(sample())).encode();
-        // Cart heading and paint take five bytes when the cart is present.
-        assert!(bytes.len() < 805, "{}", bytes.len());
+        // Each of the four Heist panels adds one byte to the previous budget.
+        assert!(bytes.len() < 805 + 4, "{}", bytes.len());
     }
 
     #[test]

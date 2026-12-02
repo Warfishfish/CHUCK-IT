@@ -398,6 +398,8 @@ pub struct Yard {
     /// Separate enlarged race arena; disables legacy pool/trampoline.
     pub race: bool,
     pub hatch_open: bool,
+    pub panels: [f32; 4],
+    pub panel_start: usize,
     pub navigation: std::sync::OnceLock<crate::bots::NavigationGrid>,
     pub colliders: Vec<Collider>,
     pub features: Features,
@@ -569,6 +571,8 @@ impl Yard {
             navigation: Default::default(),
             race: false,
             hatch_open: false,
+            panels: [0.; 4],
+            panel_start: usize::MAX,
         }
     }
 
@@ -595,6 +599,11 @@ impl Yard {
                 .into_iter()
                 .map(|p| p.collider),
         );
+        let rooms = crate::heist_rooms::rooms(teams.clamp(2, 4));
+        y.colliders.extend(rooms.into_iter().flat_map(|room| room.fittings()));
+        y.colliders.extend(crate::heist_rooms::cargo_sites(teams.clamp(2, 4)).into_iter().flat_map(crate::heist_rooms::cargo_solids));
+        y.panel_start = y.colliders.len();
+        y.colliders.extend(rooms.map(|room| room.panel(0.)));
         y
     }
 

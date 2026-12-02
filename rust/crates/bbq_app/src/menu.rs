@@ -1274,7 +1274,7 @@ fn how_panel(c: &mut ChildSpawnerCommands) {
         for (mode, goal) in [
             ("Backyard", format!("Chuck items for points. A standard hit earns +{HIT} and costs the player hit {VICTIM_PENALTY}. The highest player or team score wins.")),
             ("Bush Servo", "Knock someone down, press F to pick them up and bring them to the marked shelter pad. Each delivery earns +100. The player with the most deliveries wins.".into()),
-            ("Teddy Heist", format!("Follow the flags above the maze walls. Steal an enemy teddy and carry it into your own base circle to bank it. The team with the most banks wins. Each bank earns +{HEIST_BANK} personal points and an enemy throw hit earns +{HEIST_THROW_HIT}.")),
+            ("Teddy Heist", format!("Approach a brass paw print to slide a hidden wall open. Follow the flags above the maze walls. Steal an enemy teddy and carry it into your own base circle to bank it. The team with the most banks wins. Each bank earns +{HEIST_BANK} personal points and an enemy throw hit earns +{HEIST_THROW_HIT}.")),
         ] {
             p.spawn(column(3.0)).with_children(|entry| {
                 entry.spawn(text(mode, 14.0, true, INK));

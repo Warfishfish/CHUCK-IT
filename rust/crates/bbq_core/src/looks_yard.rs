@@ -4,6 +4,9 @@
 //! Positions are world positions unless a function says a list is "local" (relative to a point
 //! the game moves or turns, like the clothesline head or the chest lid).
 
+#[path = "heist_art.rs"]
+mod heist_art;
+pub use heist_art::sliding_panel;
 use crate::items::DildoVariant;
 use crate::looks::{self, Part, Shape, Surface, Tex};
 use crate::rng::Rng;
@@ -4121,6 +4124,7 @@ pub fn heist_look(teams: usize) -> Vec<Part> {
 pub fn heist_look_variant(teams: usize, variant: usize) -> Vec<Part> {
     use crate::heist::{self, Tint};
     let mut v = Vec::new();
+    heist_art::dress(&mut v, teams);
     // The turf and soil share one opening and uninterrupted world-space turf UVs.
     for (margin, height, material) in [
         (7.0, 0.005, matt(0x98785b).no_shadow().ground()),

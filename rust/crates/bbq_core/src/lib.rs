@@ -18,6 +18,7 @@ pub mod emotes;
 pub mod flight;
 pub mod hands;
 pub mod heist;
+pub mod heist_rooms;
 pub mod passage;
 pub mod hitting;
 pub mod items;

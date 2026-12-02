@@ -417,12 +417,26 @@ pub struct HeistViewPlugin;
 
 impl Plugin for HeistViewPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, (sync_heist_props, update_board, animate_hatch, animate_tunnel_seeps, crate::heist_quest::draw_bubble));
+        app.add_systems(Update, (sync_heist_props, update_board, animate_panels, animate_hatch, animate_tunnel_seeps, crate::heist_quest::draw_bubble));
     }
 }
 
 #[derive(Component)]
 struct HeistProp;
+
+#[derive(Component)]
+struct SlidingPanel(usize);
+
+fn animate_panels(yard: Res<YardRes>, mut panels: Query<(&SlidingPanel, &mut Transform)>) {
+    if yard.0.heist.is_none() { return; }
+    for (index, mut transform) in &mut panels {
+        let wall = yard.0.colliders[yard.0.panel_start + index.0];
+        let x = (wall.x0 + wall.x1) * 0.5;
+        if transform.translation.x != x {
+            transform.translation.x = x;
+        }
+    }
+}
 
 #[derive(Component)]
 struct Hatch;
@@ -485,6 +499,13 @@ fn sync_heist_props(
     commands.spawn((Mesh3d(meshes.add(Cuboid::new(3.0,0.10,3.0))),MeshMaterial3d(mats.add(StandardMaterial{
         base_color:hex(0xb89142),perceptual_roughness:0.8,..default()
     })),Transform::from_xyz(at.x,0.07,at.z),HeistProp,Hatch));
+    let panel = bbq_core::looks_yard::sliding_panel();
+    for (i, room) in bbq_core::heist_rooms::rooms(teams).into_iter().enumerate() {
+        let wall = room.panel(yard.0.panels[i]);
+        let at = Transform::from_xyz((wall.x0 + wall.x1) * 0.5, 0., (wall.z0 + wall.z1) * 0.5);
+        let entity = cache.spawn_parts(&mut commands, &panel, &mut meshes, &mut mats, at);
+        commands.entity(entity).insert((HeistProp, SlidingPanel(i)));
+    }
     let parts = bbq_core::looks_yard::heist_look_variant(teams, variant);
     let root = cache.spawn_parts(
         &mut commands,

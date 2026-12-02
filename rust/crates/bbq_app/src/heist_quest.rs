@@ -264,13 +264,14 @@ pub fn tick(g: &mut Game, p: &Player, yard: &mut Yard, dt: f32) {
 pub fn snapshot(
     g: &Game,
     heist: &crate::heist_app::HeistState,
-    hatch_open: bool,
+    yard: &Yard,
     net: impl Fn(PlayerId) -> u32,
 ) -> bbq_core::net_world::HeistSnap {
     let quest = &g.life.quest;
     bbq_core::net_world::HeistSnap {
         banks: bbq_core::heist::TEAM_KEYS.map(|team| heist.bank.get(team)),
-        hatch_open,
+        hatch_open: yard.hatch_open,
+        panels: yard.panels.map(|fraction| (fraction * 255.).round() as u8),
         tipsy: quest.tipsy,
         requesting: quest.request.map_or(0, |(owner, _)| net(owner)),
         escort: quest.escort,

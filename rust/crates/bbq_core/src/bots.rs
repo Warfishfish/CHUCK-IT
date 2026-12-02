@@ -130,7 +130,9 @@ fn approach_speed(distance: f32) -> f32 {
 
 /// Is there a solid thing at `(x, z)` for someone at height `y`? (`blocked` in the browser game.)
 pub fn blocked(yard: &Yard, x: f32, z: f32, y: f32) -> bool {
-    for c in &yard.colliders {
+    // Sliding panels open for bots too. Plan through them while movement and
+    // projectile visibility still use the actual solid panel positions.
+    for c in yard.colliders.iter().take(yard.panel_start) {
         if matches!(c.kind, Kind::HouseRoof | Kind::VerandaRoof | Kind::TankLadder) { continue; }
         if c.h < 0.4 || y >= c.h - 0.3 {
             continue;

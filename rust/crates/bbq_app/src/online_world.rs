@@ -263,7 +263,7 @@ pub fn build_world(g: &Game, yard: &Yard, seq: u32, feed_after: f32, fx: &[FxEve
     charges.push((net(PLAYER_ID),if g.wind.charging{g.wind.charge}else{0.0},g.charge.falls.get(&PLAYER_ID).map_or(0.0,|t|(*t-g.now).max(0.0))));
     for d in &g.dummies {if d.remote.is_some(){charges.push((net(d.id),if d.bot.winding{d.bot.wind_progress}else{0.0},g.charge.falls.get(&d.id).map_or(0.0,|t|(*t-g.now).max(0.0))));}}
     let flock=g.flock.iter().map(|b|(b.phase,if b.target==0{0}else{net(b.target)},(b.pos.x,b.pos.y,b.pos.z))).collect();
-    let heist = g.heist.as_ref().map(|h| crate::heist_quest::snapshot(g, h, yard.hatch_open, net));
+    let heist = g.heist.as_ref().map(|h| crate::heist_quest::snapshot(g, h, yard, net));
     let wheelbarrow = crate::wheelbarrow::available(g.rules.mode)
         .then(|| g.wheelbarrow.snapshot(net));
     WorldSnap { wheelbarrow, heist, flock, charges, magpie, race, wet, seq, now: g.now, round, items, bots, dazza, board, teams, feed, fx }
@@ -519,6 +519,9 @@ pub fn apply_world(g: &mut Game, yard: &mut Yard, snap: &WorldSnap, my_net: u32,
         }
     });
     yard.hatch_open = snap.heist.as_ref().is_some_and(|h| h.hatch_open) && g.rules.in_play();
+    if let Some(h) = &snap.heist {
+        yard.set_panels(h.panels.map(|value| f32::from(value) / 255.));
+    }
     crate::heist_quest::apply_snapshot(g, snap.heist.as_ref(), local);
     if !was_over && g.rules.phase == Phase::Results && g.round.timed {
         crate::round::end_round(g);
@@ -923,6 +926,7 @@ mod tests {
             2,
         );
         host_yard.hatch_open = true;
+        host_yard.set_panels([1., 0., 0.4, 0.]);
         {
             let mut game = host.world_mut().resource_mut::<Game>();
             game.rules.mode = bbq_core::GameMode::Heist;
@@ -944,6 +948,7 @@ mod tests {
         }
         assert_eq!(guest_yard.heist, Some(3));
         assert!(guest_yard.hatch_open);
+        assert_eq!(guest_yard.panels, [1., 0., 0.4, 0.]);
         assert_eq!(guest.world().resource::<Game>().heist.as_ref().unwrap().bank.get(Team::Green), 1);
         assert_eq!(guest_yard.heist_variant, 0);
         assert_eq!(

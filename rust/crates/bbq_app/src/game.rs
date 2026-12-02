@@ -403,6 +403,14 @@ pub fn step_game(
     crate::charge::tick(g,p);
     if g.rules.mode == GameMode::Race { crate::race::step(g,p,&mut wanted,&yard); return; }
     crate::heist_app::step(g, p);
+    if yard.0.heist.is_some() {
+        if g.rules.in_play() {
+            let runners = std::iter::once(&p.mover).chain(g.dummies.iter().map(|d| &d.mover));
+            yard.0.move_panels(runners.map(|m| V3::new(m.x, m.y, m.z)), dt);
+        } else {
+            yard.0.set_panels([0.; 4]);
+        }
+    }
     let hatch_was_open = yard.0.hatch_open;
     crate::heist_quest::tick(g,p,&mut yard.0,dt);
     if !hatch_was_open && yard.0.hatch_open {

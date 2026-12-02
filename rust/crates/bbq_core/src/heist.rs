@@ -715,7 +715,9 @@ mod tests {
         }));
         for n in 2..=4 {
           for variant in 0..LAYOUTS_PER_TEAM_COUNT {
-            let yard = crate::yard::Yard::heist_variant(Default::default(), 0, n, variant);
+            let mut yard = crate::yard::Yard::heist_variant(Default::default(), 0, n, variant);
+            // Proximity panels open as runners approach. Include the room floors in the flood.
+            yard.set_panels([1.; 4]);
             let walls: Vec<_> = arena_for(n, variant).into_iter().filter(|p| matches!(p.tint, Tint::Maze(_))).collect();
             let clear = |x: f32, z: f32| !walls.iter().any(|p| {
                 x > p.collider.x0 - 0.65 && x < p.collider.x1 + 0.65 && z > p.collider.z0 - 0.65 && z < p.collider.z1 + 0.65
