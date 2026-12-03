@@ -178,20 +178,25 @@ pub(crate) fn rig_legs(
         // the body leaves them on the ground (the body sits at the root's middle, so they stay put)
         if let Ok(children) = kids.get(body) {
             for e in children.iter() {
-                if names.get(e).is_ok_and(|n| n.starts_with("Workwear")) {
-                    commands.entity(e).insert(crate::face::WorkwearPiece { owner:node.owner, uniform:true });
-                }
-                if names.get(e).is_ok_and(|n| n.starts_with("Thong") || n.starts_with("Strap")) {
-                    commands.entity(e).insert(crate::face::WorkwearPiece { owner:node.owner, uniform:false });
+                if let Ok(name) = names.get(e) {
+                    for (index, prefix) in ["Workwear", "Picnic", "RoadCrew", "DuskRunner"].iter().enumerate() {
+                        if !name.starts_with(prefix) { continue; }
+                        commands.entity(e).insert(crate::face::OutfitPiece {
+                            owner: node.owner, outfit: Some(index as u8),
+                        });
+                        if name.ends_with("BootL") { commands.entity(e).insert(ChildOf(foot_l)); }
+                        if name.ends_with("BootR") { commands.entity(e).insert(ChildOf(foot_r)); }
+                        break;
+                    }
+                    if name.starts_with("Thong") || name.starts_with("Strap") {
+                        commands.entity(e).insert(crate::face::OutfitPiece {
+                            owner: node.owner, outfit: None,
+                        });
+                    }
                 }
                 if names.get(e).is_ok_and(|n| n.starts_with("Foot") || n.starts_with("Thong") || n.starts_with("Strap")) {
                     commands.entity(e).insert(ChildOf(root));
                 }
-            }
-        }
-        for (name, foot) in [("WorkwearBootL", foot_l), ("WorkwearBootR", foot_r)] {
-            if let Some(boot) = named(name) {
-                commands.entity(boot).insert(ChildOf(foot));
             }
         }
         // a black line like the rest of the body has (only yard blobs have them in the pop look)

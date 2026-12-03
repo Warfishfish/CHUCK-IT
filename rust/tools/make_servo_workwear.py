@@ -177,27 +177,28 @@ def append(doc,blob,extra,data,parents):
         doc[key].extend(extra[key])
 
 
-for source in sorted(BASE.glob('blob_*.glb')):
-    doc,blob=load_glb(source)
-    nodes={n['name']:n for n in doc['nodes']}
-    window=bpy.context.window
-    previous=window.scene
-    scene=bpy.data.scenes.new('Temporary Servo Workwear')
-    palette=[make_material(name,rgb) for name,rgb in [
-        ('Forest canvas',(.104,.152,.074)), ('Canvas collar',(.146,.19,.087)),
-        ('Dull brass buttons',(.40,.27,.12)), ('Rolled cotton lining',(.29,.267,.17)),
-        ('Dusty boot leather',(.102,.064,.038)), ('Work boot rubber',(.045,.038,.031))
-    ]]
-    model=BASE/'details.glb'
-    try:
-        window.scene=scene
-        add_wardrobe(scene,doc,blob,nodes,palette)
-        bpy.ops.export_scene.gltf(filepath=str(model),export_format='GLB',use_active_scene=True,export_texcoords=False)
-        extra,data=load_glb(model)
-        append(doc,blob,extra,data,{'WorkwearShirt':nodes['Body'],'WorkwearBootL':nodes['Body'],'WorkwearBootR':nodes['Body']})
-        inset_eyes(doc,blob,nodes)
-        save_glb(ASSETS/source.name,doc,blob)
-        print(source.name,'fitted')
-    finally:
-        window.scene=previous
-        bpy.data.batch_remove(ids=[scene,*scene.objects,*[o.data for o in scene.objects],*palette])
+if __name__ == "__main__":
+    for source in sorted(BASE.glob('blob_*.glb')):
+        doc,blob=load_glb(source)
+        nodes={n['name']:n for n in doc['nodes']}
+        window=bpy.context.window
+        previous=window.scene
+        scene=bpy.data.scenes.new('Temporary Servo Workwear')
+        palette=[make_material(name,rgb) for name,rgb in [
+            ('Forest canvas',(.104,.152,.074)), ('Canvas collar',(.146,.19,.087)),
+            ('Dull brass buttons',(.40,.27,.12)), ('Rolled cotton lining',(.29,.267,.17)),
+            ('Dusty boot leather',(.102,.064,.038)), ('Work boot rubber',(.045,.038,.031))
+        ]]
+        model=BASE/'details.glb'
+        try:
+            window.scene=scene
+            add_wardrobe(scene,doc,blob,nodes,palette)
+            bpy.ops.export_scene.gltf(filepath=str(model),export_format='GLB',use_active_scene=True,export_texcoords=False)
+            extra,data=load_glb(model)
+            append(doc,blob,extra,data,{'WorkwearShirt':nodes['Body'],'WorkwearBootL':nodes['Body'],'WorkwearBootR':nodes['Body']})
+            inset_eyes(doc,blob,nodes)
+            save_glb(ASSETS/source.name,doc,blob)
+            print(source.name,'fitted')
+        finally:
+            window.scene=previous
+            bpy.data.batch_remove(ids=[scene,*scene.objects,*[o.data for o in scene.objects],*palette])

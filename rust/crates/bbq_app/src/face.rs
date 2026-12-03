@@ -110,16 +110,16 @@ pub struct ShortsPiece {
 
 /// Optional uniform geometry and the sandals it replaces.
 #[derive(Component, Clone, Copy)]
-pub(crate) struct WorkwearPiece {
+pub(crate) struct OutfitPiece {
     pub owner: FaceOwner,
-    pub uniform: bool,
+    pub outfit: Option<u8>,
 }
 
-fn sync_workwear(
+fn sync_outfits(
     game: Res<Game>,
     settings: Res<Settings>,
     online: Option<Res<crate::online::Online>>,
-    mut pieces: Query<(&WorkwearPiece, &mut Visibility)>,
+    mut pieces: Query<(&OutfitPiece, &mut Visibility)>,
 ) {
     for (piece, mut visibility) in &mut pieces {
         let look = match piece.owner {
@@ -130,7 +130,7 @@ fn sync_workwear(
                 .map(|entry| entry.1),
         };
         let Some(look) = look else { continue };
-        visibility.set_if_neq(if look.wears_workwear() == piece.uniform {
+        visibility.set_if_neq(if look.tailored_outfit() == piece.outfit {
             Visibility::Inherited
         } else {
             Visibility::Hidden
@@ -325,7 +325,7 @@ pub struct FacePlugin;
 impl Plugin for FacePlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, make_kit)// after Update, so a model swapped or thrown away this frame is already gone
-            .add_systems(PostUpdate, (rig_head_forms, shape_heads, sync_faces, wobble_mouths, sync_tints, gradient_skin, sync_workwear, sync_shorts).chain().after(crate::legs::rig_legs).before(bevy::transform::TransformSystems::Propagate));
+            .add_systems(PostUpdate, (rig_head_forms, shape_heads, sync_faces, wobble_mouths, sync_tints, gradient_skin, sync_outfits, sync_shorts).chain().after(crate::legs::rig_legs).before(bevy::transform::TransformSystems::Propagate));
     }
 }
 
@@ -964,15 +964,15 @@ fn gradient_skin(
     if bbq_core::finish::DETAIL_LEVEL == 0 { return; }
     for (entity, tint, handle, previous) in &q {
         let character = owner_character(tint.owner, &settings, &cast, online.as_deref());
-        let workwear = tint.part == TintPart::Singlet && match tint.owner {
-            FaceOwner::Preview => settings.look.wears_workwear(),
-            FaceOwner::Blob(i) => game.dummies.get(i).is_some_and(|d| d.look.wears_workwear()),
+        let tailored = tint.part == TintPart::Singlet && match tint.owner {
+            FaceOwner::Preview => settings.look.tailored_outfit().is_some(),
+            FaceOwner::Blob(i) => game.dummies.get(i).is_some_and(|d| d.look.tailored_outfit().is_some()),
             FaceOwner::Lobby(id) => online.as_deref()
                 .and_then(|o| crate::lobby::lobby_look(o, &settings, id))
-                .is_some_and(|l| l.1.wears_workwear()),
+                .is_some_and(|l| l.1.tailored_outfit().is_some()),
         };
         let paint = match (tint.part, character) {
-            (TintPart::Singlet, _) if workwear || previous.is_some() && !matches!(character, Some(Character::Egg | Character::Gumdrop)) => Paint::Canvas,
+            (TintPart::Singlet, _) if tailored || previous.is_some() && !matches!(character, Some(Character::Egg | Character::Gumdrop)) => Paint::Canvas,
             (TintPart::Singlet, Some(Character::Egg)) => Paint::EggSinglet,
             (TintPart::Singlet, Some(Character::Gumdrop)) => Paint::GumdropSinglet,
             (TintPart::Body | TintPart::Head, _) => Paint::Skin,

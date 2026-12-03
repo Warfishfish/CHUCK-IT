@@ -215,7 +215,17 @@ pub const DIRT_DEFAULT: u8 = 30;
 /// body keeps its 10 skin colours. Sun-baked but clear, picked to sit well in the yard.
 pub const BODY_COLOURS: [u32; 10] = crate::finish::PALETTE.body;
 pub const WORKWEAR_SINGLET: u8 = 5;
-pub const SINGLET_COLOURS: [u32; 6] = [0xf4f1e6, 0xd63a2f, 0x2f7fe0, 0xf2c230, 0x111111, 0x536442];
+pub const SINGLET_COLOURS: [u32; 9] = [
+    0xf4f1e6, 0xd63a2f, 0x2f7fe0, 0xf2c230, 0x111111, 0x536442, 0xa74f46, 0x435c8c, 0x714762,
+];
+pub const OUTFIT_NAMES: [&str; 7] = [
+    "Bush worker", "Pool party", "Footy arvo", "Servo Workwear",
+    "Picnic Regular", "Road Crew", "Dusk Runner",
+];
+
+pub fn outfit_from_flag(name: &str) -> Option<u8> {
+    ["servo", "picnic", "road", "dusk"].iter().position(|&flag| flag == name).map(|i| i as u8 + 3)
+}
 pub const THONG_COLOURS: [u32; 5] = [0xe8443a, 0x2f8ee8, 0xf4c20d, 0x30c26b, 0xff7ab8];
 pub const SHORTS_COLOURS: [u32; 5] = [0x2f5fa8, 0x1b1b1b, 0xc2a878, 0xd63a2f, 0xf2c230];
 pub const HAT_COLOURS: [u32; 5] = [0xd63a2f, 0x2f5fa8, 0xc2a878, 0x1b1b1b, 0x2e9e4f];
@@ -295,8 +305,9 @@ impl Appearance {
     pub const FACE_DEFAULT:u8=50;
     pub fn face_scale(self)->f32 {let n=self.face_length.min(100) as f32; if n<=50.0 {0.75+n*0.005}else{1.0+(n-50.0)*0.012}}
 
-    pub fn wears_workwear(self) -> bool {
-        self.singlet == WORKWEAR_SINGLET
+    pub fn tailored_outfit(self) -> Option<u8> {
+        (WORKWEAR_SINGLET..SINGLET_COLOURS.len() as u8)
+            .contains(&self.singlet).then(|| self.singlet - WORKWEAR_SINGLET)
     }
 
     /// Outfit recipes preserve the chosen body/face/legs and only change wardrobe colours.
@@ -308,12 +319,12 @@ impl Appearance {
                   self.shorts_colour=3;self.singlet=2;self.thong=2;self.dirt=10;}
             2 => {self.hat=Hat::Beanie;self.hat_colour=3;self.shorts=Shorts::Boardies;
                   self.shorts_colour=1;self.singlet=3;self.thong=1;self.dirt=25;}
-            3 => {
+            3..=6 => {
                 self.hat = Hat::None;
                 self.shorts = Shorts::Boardies;
-                self.shorts_colour = 1;
-                self.singlet = WORKWEAR_SINGLET;
-                self.dirt = 12;
+                self.shorts_colour = [1, 2, 0, 1][(preset - 3) as usize];
+                self.singlet = WORKWEAR_SINGLET + preset - 3;
+                self.dirt = [12, 11, 15, 7][(preset - 3) as usize];
             }
             _ => {}
         }
@@ -621,7 +632,7 @@ mod tests {
     #[test]
     fn outfits_preserve_identity_and_survive_online_encoding() {
         let original=Appearance{body:7,face_length:80,legs:Legs::Skinny,..Default::default()};
-        for preset in 0..4 {let look=original.outfit(preset);
+        for preset in 0..7 {let look=original.outfit(preset);
             assert_eq!(look.body,original.body);assert_eq!(look.face_length,original.face_length);
             assert_eq!(look.legs,original.legs);assert_eq!(Appearance::from_bytes(look.to_bytes()),look);
         }
@@ -635,9 +646,9 @@ mod tests {
             let (key, value) = line.split_once('=').unwrap();
             loaded.read_line(key, value);
         }
-        assert!(loaded.wears_workwear());
+        assert_eq!(loaded.tailored_outfit(), Some(0));
         assert_eq!(Appearance::from_bytes(loaded.to_bytes()), uniform);
-        assert!(!loaded.outfit(0).wears_workwear());
+        assert_eq!(loaded.outfit(0).tailored_outfit(), None);
     }
 
     #[test]

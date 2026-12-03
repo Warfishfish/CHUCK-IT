@@ -895,11 +895,14 @@ fn look_panel(c: &mut ChildSpawnerCommands) {
             r.commands().entity(load).insert(ShowWhen::SavedCharacter);
         });
         p.spawn(legend("Outfits"));
-        p.spawn(row(6.0)).with_children(|r| {
-            for (i,name) in ["Bush worker", "Pool party", "Footy arvo", "Servo Workwear"].iter().enumerate() {
-                button(r, Action::LookOutfit(i as u8), name, None);
-            }
-        });
+        for group in bbq_core::appearance::OUTFIT_NAMES.chunks(4).enumerate() {
+            let (index, names) = group;
+            p.spawn(row(6.0)).with_children(|r| {
+                for (i, name) in names.iter().enumerate() {
+                    button(r, Action::LookOutfit((index * 4 + i) as u8), name, None);
+                }
+            });
+        }
         // the body: its shape, its legs and its belly
         p.spawn(legend("Body"));
         let shapes: Vec<&str> = Character::ALL.iter().map(|c| c.name()).collect();
@@ -1401,8 +1404,10 @@ fn apply_loaded_settings(mut settings: ResMut<Settings>, mut player: ResMut<Play
             settings.character = *ch; // the Customise preview shows it too (never saved: a test flag)
         }
     }
-    if args.windows(2).any(|pair| pair[0] == "--outfit" && pair[1] == "servo") {
-        settings.look = settings.look.outfit(3);
+    if let Some(outfit) = args.windows(2).find(|p| p[0] == "--outfit")
+        .and_then(|p| bbq_core::appearance::outfit_from_flag(&p[1]))
+    {
+        settings.look = settings.look.outfit(outfit);
     }
     // `--name NAME` (testing two copies on one computer)
     if let Some(n) = args.iter().position(|a| a == "--name").and_then(|i| args.get(i + 1)) {
@@ -1480,9 +1485,10 @@ fn test_looks(mut game: ResMut<Game>) {
     let shorts = args.iter().position(|a| a == "--shorts").and_then(|i| args.get(i + 1)).and_then(|m| bbq_core::appearance::Shorts::from_name(m));
     let hat = args.iter().position(|a| a == "--hat").and_then(|i| args.get(i + 1)).and_then(|m| bbq_core::appearance::Hat::from_name(m));
     let legs = args.iter().position(|a| a == "--legs").and_then(|i| args.get(i + 1)).and_then(|m| bbq_core::appearance::Legs::from_name(m));
-    let workwear = args.windows(2).any(|pair| pair[0] == "--outfit" && pair[1] == "servo");
+    let outfit = args.windows(2).find(|p| p[0] == "--outfit")
+        .and_then(|p| bbq_core::appearance::outfit_from_flag(&p[1]));
     for d in &mut game.dummies {
-        if workwear { d.look = d.look.outfit(3); }
+        if let Some(outfit) = outfit { d.look = d.look.outfit(outfit); }
         if let Some(l) = legs {
             d.look.legs = l;
         }
