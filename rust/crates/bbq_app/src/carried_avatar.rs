@@ -28,7 +28,7 @@ fn sync_model(
         for node in children.iter_descendants(ready.entity) {
             let Ok(name)=names.get(node)else{continue;};
             let name=name.as_str();
-            if name=="Torso" || name.starts_with("Singlet") || crate::face::shorts_kind(name).is_some() {
+            if name=="Torso" || crate::face::is_morphing_top(name) || crate::face::shorts_kind(name).is_some() {
                 commands.entity(node).insert(CarriedBelly);
             }
             if name=="Head" {commands.entity(node).insert(crate::face::HeadNode{owner,layer:Some(0)});}

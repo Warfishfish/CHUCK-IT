@@ -114,7 +114,7 @@ fn swap_preview_model(
                     // everything of the model is on the preview's own layer
                     commands.entity(node).insert(RenderLayers::layer(LAYER));
                     let Ok(name) = names.get(node) else { continue };
-                    if name.as_str() == "Torso" || name.starts_with("Singlet") || crate::face::shorts_kind(name.as_str()).is_some() {
+                    if name.as_str() == "Torso" || crate::face::is_morphing_top(name.as_str()) || crate::face::shorts_kind(name.as_str()).is_some() {
                         commands.entity(node).insert(PreviewBelly);
                     }
                     if let Some(kind) = crate::face::shorts_kind(name.as_str()) {

@@ -16,6 +16,10 @@
 
 ## Already in the game ✅
 
+- The smaller matte eyes visibly jiggle with footsteps, landings and turns. The spring follows the curve of the face so the eyes stay seated. Prototype 0.23.88.
+
+- Picnic Regular, Road Crew and Dusk Runner have fitted cloth panels that bend with the character, with softer chin and hand shading. Prototype 0.23.88.
+
 - Customise → Outfits includes Picnic Regular, Road Crew and Dusk Runner. Each preset has fitted Blender-authored details and animated footwear. Prototype 0.23.87.
 
 - Blobs have smaller inset eyes, a matte finish and softer facial details. Customise → Outfits includes Servo Workwear, with a green canvas shirt, pocket flaps, rolled cuffs, charcoal shorts and dusty boots. The preset saves and travels with the player's appearance. Prototype 0.23.86.

@@ -6,8 +6,13 @@ morphs, materials and animation hierarchy.
 """
 from pathlib import Path
 from runpy import run_path
+from math import cos, sin
+from struct import unpack_from
 
 import bpy
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+from mathutils.geometry import barycentric_transform
 
 tool = run_path(str(Path(__file__).with_name("make_servo_workwear.py")))
 ROOT = tool["ROOT"]
@@ -21,20 +26,20 @@ props = tool["props"]
 PALETTES = {
     "Picnic": [
         ("Weathered brick cotton", (.35, .128, .093)),
-        ("Faded rose binding", (.52, .234, .17)),
+        ("Oatmeal cotton binding", (.57, .45, .30)),
         ("Khaki canvas shoe", (.44, .34, .22)),
         ("Dusty crepe sole", (.59, .49, .34)),
         ("Rust stitching", (.46, .23, .16)),
     ],
     "RoadCrew": [
         ("Slate blue twill", (.089, .151, .284)),
-        ("Blue cuff binding", (.148, .229, .389)),
-        ("Dull silver reflective tape", (.61, .66, .65)),
+        ("Ochre safety canvas", (.62, .29, .072)),
+        ("Dusty silver reflective tape", (.46, .52, .52)),
         ("Brown workboot", (.147, .101, .065)),
         ("Oil darkened rubber", (.058, .056, .049)),
     ],
     "DuskRunner": [
-        ("Plum ripstop", (.228, .103, .181)),
+        ("Mulberry ripstop", (.26, .097, .174)),
         ("Dark aubergine ribbing", (.117, .05, .108)),
         ("Gunmetal zip", (.39, .35, .30)),
         ("Taupe trainer", (.37, .30, .23)),
@@ -43,10 +48,144 @@ PALETTES = {
 }
 
 
+def cloth_detail(scene, outfit, tree, cloth, triangles, morphs, low, high, palette):
+    """Build curved fabric panels on the front of the existing shirt."""
+    verts, faces, slots = [], [], []
+    deltas = [[] for _ in morphs]
+    profiles = {}
+
+    def profile(arc):
+        if arc not in profiles:
+            radial = Vector((sin(arc), 0, cos(arc)))
+            depths = []
+            for i in range(61):
+                y = low + (high - low) * i / 60
+                point, _, _, _ = tree.ray_cast(radial * 1.2 + Vector((0, y, 0)), -radial, 1.2)
+                if point is not None:
+                    depths.append((y, point.dot(radial)))
+            if len(depths) < 2:
+                raise RuntimeError("Cannot fit cloth at angle " + str(arc))
+            profiles[arc] = radial, depths
+        return profiles[arc]
+
+    def panel(arcs, lower, upper, slot, lift):
+        steps, rows = 20, 6
+        start = len(verts)
+        for row in range(rows + 1):
+            t = row / rows
+            for col in range(steps + 1):
+                u = col / steps
+                arc = arcs[0] + (arcs[1] - arcs[0]) * u
+                level = lower(u) * (1 - t) + upper(u) * t
+                radial, depths = profile(arc)
+                height = depths[0][0] + (depths[-1][0] - depths[0][0]) * level
+                origin = radial * 1.2 + Vector((0, height, 0))
+                point, _, index, _ = tree.ray_cast(origin, -radial, 1.2)
+                if point is None:
+                    nearest, _ = min(depths, key=lambda item: abs(item[0] - height))
+                    point, _, index, _ = tree.ray_cast(
+                        radial * 1.2 + Vector((0, nearest, 0)), -radial, 1.2)
+                triangle = triangles[index]
+                base = [Vector(cloth[i]) for i in triangle]
+                for offsets, target in zip(deltas, morphs):
+                    moved = [p + Vector(target[i]) for p, i in zip(base, triangle)]
+                    dx, dy, dz = barycentric_transform(point, *base, *moved) - point
+                    offsets.append(Vector((dx, -dz, dy)))
+                x, y, z = point + radial * lift
+                verts.append((x, -z, y))
+        for row in range(rows):
+            for col in range(steps):
+                i = start + row * (steps + 1) + col
+                faces.append((i, i + 1, i + steps + 2, i + steps + 1))
+                slots.append(slot)
+
+    if outfit == "Picnic":
+        # Two soft straps and a wide scoop in contrasting cotton tape.
+        panel((-1.15, 1.15), lambda u: .65 + .16 * abs(2 * u - 1)**2,
+              lambda u: .70 + .16 * abs(2 * u - 1)**2, 1, .025)
+        panel((.36, .78), lambda u: .36 + .07 * abs(2 * u - 1),
+              lambda u: .60, 0, .034)
+        panel((.36, .78), lambda u: .57, lambda u: .60, 4, .039)
+    elif outfit == "RoadCrew":
+        # A broad ochre shoulder panel and reflective piping read from across the road.
+        panel((-1.44, 1.44), lambda u: .63 - .19 * abs(2*u-1),
+              lambda u: .88, 1, .035)
+        panel((-1.44, 1.44), lambda u: .62 - .19 * abs(2*u-1),
+              lambda u: .66 - .19 * abs(2*u-1), 2, .041)
+        for a, b in [(-.87, -.24), (.24, .87)]:
+            panel((a, b), lambda u: .39 + .04 * abs(2*u-1),
+                  lambda u: .61, 0, .055)
+    else:
+        # Two curved ripstop panels form a low-profile zip jacket.
+        panel((-1.48, -.035), lambda u: .37 + .17 * (1-u)**2,
+              lambda u: .87, 0, .035)
+        panel((.035, 1.48), lambda u: .37 + .17 * u**2,
+              lambda u: .87, 0, .035)
+        panel((-.065, .065), lambda u: .31, lambda u: .91, 1, .048)
+        panel((-.018, .018), lambda u: .34, lambda u: .89, 2, .052)
+
+    if not faces:
+        raise RuntimeError("No fabric panels fitted for " + outfit)
+    mesh = bpy.data.meshes.new(outfit + "Fabric")
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
+    for material in palette:
+        mesh.materials.append(material)
+    for face, slot in zip(mesh.polygons, slots):
+        face.material_index = slot
+        face.use_smooth = True
+    obj = bpy.data.objects.new(outfit + "Fabric", mesh)
+    scene.collection.objects.link(obj)
+    obj.shape_key_add(name="Basis")
+    for name, offsets in zip(("Belly", "Sag"), deltas):
+        key = obj.shape_key_add(name=name)
+        for vertex, offset in zip(key.data, offsets):
+            vertex.co += offset
+
+
+def shade_skin(doc, blob, nodes):
+    """Bake soft chin and hand shading into the rig, retaining runtime skin tint."""
+    for name in ("Head", "HandL", "HandR"):
+        for primitive in props(doc, nodes[name]):
+            attrs = primitive["attributes"]
+            if "COLOR_0" in attrs:
+                continue
+            positions = doc["accessors"][attrs["POSITION"]]
+            low, high = positions["min"][1], positions["max"][1]
+            colors = bytearray()
+            for _, y, _ in points(doc, blob, positions):
+                height = (y - low) / (high - low)
+                fill = min(height / .68, 1.0)
+                shade = (1.0 - fill * fill * (3.0 - 2.0 * fill))
+                strength = .22 if name == "Head" else .15
+                colors.extend(round(255 * (1.0 - shade * strength * channel))
+                              for channel in (1.0, 1.06, 1.12))
+                colors.append(255)
+            blob.extend(b"\0" * (-len(blob) % 4))
+            view = len(doc["bufferViews"])
+            doc["bufferViews"].append({"buffer": 0, "byteOffset": len(blob),
+                                       "byteLength": len(colors), "target": 34962})
+            attrs["COLOR_0"] = len(doc["accessors"])
+            doc["accessors"].append({"bufferView": view, "componentType": 5121,
+                                     "normalized": True, "count": positions["count"],
+                                     "type": "VEC4"})
+            blob.extend(colors)
+
+
 def fit(scene, doc, blob, nodes):
     shirt = props(doc, nodes["Singlet"])[0]
     cloth = points(doc, blob, doc["accessors"][shirt["attributes"]["POSITION"]])
+    accessor = doc["accessors"][shirt["indices"]]
+    view = doc["bufferViews"][accessor["bufferView"]]
+    kind = {5123: "H", 5125: "I"}[accessor["componentType"]]
+    indices = unpack_from("<" + kind * accessor["count"], blob,
+                          view.get("byteOffset", 0) + accessor.get("byteOffset", 0))
+    triangles = list(zip(indices[::3], indices[1::3], indices[2::3]))
+    morphs = [points(doc, blob, doc["accessors"][target["POSITION"]])
+              for target in shirt["targets"]]
+    tree = BVHTree.FromPolygons(cloth, triangles, all_triangles=True)
     top = max(y for _, y, _ in cloth)
+    bottom = min(y for _, y, _ in cloth)
     width = max(abs(x) for x, _, _ in cloth)
 
     def front(x, y):
@@ -55,50 +194,35 @@ def fit(scene, doc, blob, nodes):
 
     for outfit, colours in PALETTES.items():
         palette = [tool["make_material"](name, rgb) for name, rgb in colours]
+        cloth_detail(scene, outfit, tree, cloth, triangles, morphs, bottom, top, palette)
         patches = []
 
         def patch(x, y, size, slot, angle=0., lift=.043, form="box"):
             patches.append((form, (x, y, front(x,y)+lift), size, slot, angle))
 
-        if outfit == "Picnic":
-            # Bound singlet neckline and a single stitched chest pocket.
+        if outfit == "RoadCrew":
             for side in [-1,1]:
-                patch(side*width*.25, top-.080, (width*.23,.021,.013), 1, side*.36)
-                patch(side*width*.65, top-.125, (.027,.083,.016), 1, side*.44)
-            x = width*.385
-            patch(x, top-.242, (.069,.064,.020),0,-.1)
-            patch(x, top-.193, (.073,.012,.017),4,-.1,.066)
-        elif outfit == "RoadCrew":
-            for side in [-1,1]:
-                patch(side*width*.34, top-.103, (.10,.053,.020),1,side*.48)
-                x = side*width*.46
-                patch(x,top-.25,(.089,.056,.023),0,side*.10)
-                patch(x,top-.209,(.092,.015,.015),1,side*.10,.067)
                 sleeve_x = side*width*.84
                 y = top-.185
                 z = front(sleeve_x,y)*.59
                 patches.extend([
                     ("ball",(sleeve_x,y,z),(.119,.125,.14),0,side*.20),
-                    ("ball",(sleeve_x+side*.045,y-.076,z),(.096,.033,.128),1,side*.16),
-                    ("box",(sleeve_x,y+.091,z+.033),(.086,.013,.078),2,side*.16),
+                    ("ball",(sleeve_x+side*.054,y-.068,z),(.103,.075,.128),1,side*.37),
+                    ("ball",(sleeve_x+side*.091,y-.108,z),(.072,.022,.117),2,side*.37),
                 ])
-            for y in [top-.17, top-.285, top-.377]:
-                patch(0,y,(.013,.013,.010),2,lift=.063,form="ball")
-        else:
+        elif outfit == "DuskRunner":
             for side in [-1,1]:
-                patch(side*width*.36,top-.106,(.102,.049,.026),1,side*.56)
-                patch(side*width*.57,top-.284,(.019,.070,.014),1,-side*.44)
                 x = side*width*.84
                 y = top-.19
                 z = front(x,y)*.55
                 patches.extend([
                     ("ball",(x,y,z),(.127,.129,.141),0,side*.25),
-                    ("ball",(x+side*.047,y-.094,z),(.094,.03,.118),1,side*.20),
+                    ("ball",(x+side*.059,y-.105,z),(.110,.099,.120),0,side*.39),
+                    ("ball",(x+side*.102,y-.156,z),(.081,.037,.108),1,side*.39),
                 ])
-            for y in [top-.177,top-.251,top-.326,top-.400]:
-                patch(0,y,(.014,.040,.012),1,lift=.062)
-            patch(0,top-.161,(.027,.027,.016),2,lift=.087)
-        accessory(scene, outfit+"Top", patches, palette)
+            patch(0,top-.103,(.010,.024,.010),2,lift=.060,form="ball")
+        if patches:
+            accessory(scene, outfit+"Top", patches, palette)
 
         for side in ["L","R"]:
             foot = props(doc,nodes["Foot"+side])[0]
@@ -119,24 +243,35 @@ def fit(scene, doc, blob, nodes):
             accessory(scene, outfit+"Boot"+side, shoes, palette)
 
 
-for source in sorted(BASE.glob("blob_*.glb")):
-    doc,blob = load(source)
-    nodes = {n["name"]:n for n in doc["nodes"]}
-    window = bpy.context.window
-    previous = window.scene
-    before_materials = set(bpy.data.materials)
-    scene = bpy.data.scenes.new("Temporary Bush Servo outfits")
+def build_outfits(source_dir, output_dir):
+    output_dir.mkdir(parents=True, exist_ok=True)
+    temp = output_dir / "outfit-details.glb"
     try:
-        window.scene = scene
-        fit(scene,doc,blob,nodes)
-        temp = BASE/"outfit-details.glb"
-        bpy.ops.export_scene.gltf(filepath=str(temp), export_format="GLB",
-                                  use_active_scene=True, export_texcoords=False)
-        additions,data = load(temp)
-        tool["append"](doc,blob,additions,data,{n["name"]:nodes["Body"] for n in additions["nodes"]})
-        save(tool["ASSETS"]/source.name,doc,blob)
-        print(source.name, "three outfits fitted")
+        for source in sorted(source_dir.glob("blob_*.glb")):
+            doc, blob = load(source)
+            nodes = {node["name"]: node for node in doc["nodes"]}
+            window = bpy.context.window
+            previous = window.scene
+            before_materials = set(bpy.data.materials)
+            scene = bpy.data.scenes.new("Temporary Bush Servo outfits")
+            try:
+                window.scene = scene
+                fit(scene, doc, blob, nodes)
+                bpy.ops.export_scene.gltf(filepath=str(temp), export_format="GLB",
+                                          use_active_scene=True, export_texcoords=False)
+                additions, data = load(temp)
+                tool["append"](doc, blob, additions, data,
+                               {node["name"]: nodes["Body"] for node in additions["nodes"]})
+                shade_skin(doc, blob, nodes)
+                save(output_dir / source.name, doc, blob)
+                print(source.name, "three outfits fitted")
+            finally:
+                window.scene = previous
+                bpy.data.batch_remove(ids=[scene, *scene.objects, *(obj.data for obj in scene.objects),
+                                           *(set(bpy.data.materials) - before_materials)])
     finally:
-        window.scene = previous
-        bpy.data.batch_remove(ids=[scene, *scene.objects, *(obj.data for obj in scene.objects),
-                                   *(set(bpy.data.materials)-before_materials)])
+        temp.unlink(missing_ok=True)
+
+
+if __name__ == "__main__":
+    build_outfits(BASE, tool["ASSETS"])

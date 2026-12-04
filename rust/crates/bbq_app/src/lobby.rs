@@ -174,7 +174,7 @@ fn sync_figures(
                             "HandR" | "HandL" => {
                                 commands.entity(node).try_insert(LobbyHand { net_id: id, right: name.as_str() == "HandR", base });
                             }
-                            n if n == "Torso" || n.starts_with("Singlet") => {
+                            n if n == "Torso" || crate::face::is_morphing_top(n) => {
                                 commands.entity(node).try_insert(LobbyBelly(id));
                             }
                             n if crate::face::shorts_kind(n).is_some() => {

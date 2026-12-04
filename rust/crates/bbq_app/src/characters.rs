@@ -387,7 +387,7 @@ fn spawn_model(
                         }
                     }
                     let base = tfs.get(node).map(|t| t.translation).unwrap_or_default();
-                    if name.as_str() == "Torso" || name.starts_with("Singlet") || crate::face::shorts_kind(name.as_str()).is_some() {
+                    if name.as_str() == "Torso" || crate::face::is_morphing_top(name.as_str()) || crate::face::shorts_kind(name.as_str()).is_some() {
                         commands.entity(node).insert((BellyNode, Blob(i)));
                     }
                     if let Some(kind) = crate::face::shorts_kind(name.as_str()) {
@@ -1764,6 +1764,17 @@ struct EyeStyle {
 /// How strong all the eye movement is (1 = the full cartoon version). Marcus: a little less.
 const EYE_STRENGTH: f32 = 0.6;
 
+/// The inset eyes start near the surface of the head. Follow its curve as they
+/// jiggle so a sideways spring kick cannot push the small mesh behind the face.
+fn inset_eye_offset(base: Vec3, spring: Vec3) -> Vec3 {
+    let radius = base.z / 0.945;
+    let rest = Vec2::new(base.x, radius * 0.12);
+    let travel = spring.truncate().clamp_length_max(radius * 0.16);
+    let depth = |point: Vec2| (radius * radius - point.length_squared()).max(0.0).sqrt();
+    let lift = (spring.z * 0.30).clamp(-radius * 0.012, radius * 0.042);
+    travel.extend(depth(rest + travel) - depth(rest) + lift)
+}
+
 fn eye_style(c: Character) -> EyeStyle {
     let s = eye_style_full(c);
     let k = EYE_STRENGTH;
@@ -1986,7 +1997,7 @@ fn animate_face_and_feet(
         let idle = (t * 1.3 + if e.right { 1.0 } else { 0.0 } + b.0 as f32).sin() * 0.003;
         // floaty eyes also drift side to side with the stride, a beat behind
         let sway = (drive[b.0].phase * 0.5 - 0.8).sin() * st.sway * walk(b.0);
-        let off = (e.off + Vec3::new(sway, idle, 0.0)) * 0.20;
+        let off = inset_eye_offset(e.base, e.off + Vec3::new(sway, idle, 0.0));
         tf.translation = e.base + off;
         tf.scale = Vec3::ONE;
         if st.squash > 0.0 {

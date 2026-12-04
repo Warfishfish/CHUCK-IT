@@ -34,10 +34,23 @@ def save_glb(path, doc, blob):
 
 
 def points(doc, blob, accessor):
-    view=doc['bufferViews'][accessor['bufferView']]
     assert accessor['componentType']==5126 and accessor['type']=='VEC3'
-    start=view.get('byteOffset',0)+accessor.get('byteOffset',0)
-    return [struct.unpack_from('<fff',blob,start+i*view.get('byteStride',12)) for i in range(accessor['count'])]
+    def start_at(info):
+        return doc['bufferViews'][info['bufferView']].get('byteOffset',0)+info.get('byteOffset',0)
+    count=accessor['count']
+    positions=[(0.,0.,0.)]*count
+    if 'bufferView' in accessor:
+        stride=doc['bufferViews'][accessor['bufferView']].get('byteStride',12)
+        start=start_at(accessor)
+        positions=[struct.unpack_from('<fff',blob,start+i*stride) for i in range(count)]
+    if sparse:=accessor.get('sparse'):
+        info=sparse['indices']
+        code={5121:'B',5123:'H',5125:'I'}[info['componentType']]
+        indices=struct.unpack_from('<'+code*sparse['count'],blob,start_at(info))
+        start=start_at(sparse['values'])
+        for i,j in enumerate(indices):
+            positions[j]=struct.unpack_from('<fff',blob,start+i*12)
+    return positions
 
 
 def props(doc, node):
@@ -164,11 +177,18 @@ def append(doc,blob,extra,data,parents):
     for view in extra['bufferViews']:
         view['byteOffset']=start+view.get('byteOffset',0)
     for accessor in extra['accessors']:
-        accessor['bufferView']+=offset['bufferViews']
+        if 'bufferView' in accessor:
+            accessor['bufferView']+=offset['bufferViews']
+        if sparse:=accessor.get('sparse'):
+            for kind in ('indices','values'):
+                sparse[kind]['bufferView']+=offset['bufferViews']
     for mesh in extra['meshes']:
         for primitive in mesh['primitives']:
             primitive['indices']+=offset['accessors']
             primitive['attributes']={k:v+offset['accessors'] for k,v in primitive['attributes'].items()}
+            if 'targets' in primitive:
+                primitive['targets']=[{k:v+offset['accessors'] for k,v in target.items()}
+                                      for target in primitive['targets']]
             primitive['material']+=offset['materials']
     for index,node in enumerate(extra['nodes']):
         node['mesh']+=offset['meshes']

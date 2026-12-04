@@ -115,6 +115,10 @@ pub(crate) struct OutfitPiece {
     pub outfit: Option<u8>,
 }
 
+pub(crate) fn is_morphing_top(name: &str) -> bool {
+    name.starts_with("Singlet") || matches!(name, "PicnicFabric" | "RoadCrewFabric" | "DuskRunnerFabric")
+}
+
 fn sync_outfits(
     game: Res<Game>,
     settings: Res<Settings>,
