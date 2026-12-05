@@ -4,16 +4,16 @@ use bevy::image::{ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
 use bevy::render::render_resource::TextureFormat;
 use crate::lighting::{self, DisplayRaw, Grade, LookMode, Rig};
 
-// Blue-hour fill keeps players and the road readable between the warm fixtures.
+// Blue-hour key and fill leave the shelter and the shop as the warmest surfaces.
 pub const SERVO_RIG: Rig = Rig {
-    sky: 0x9cb9ee, ground: 0x908294, hemi: 0.81,
-    sun: 0xf3b58f, sun_intensity: 0.26,
-    grade: Grade { saturation: 0.99, warmth: -0.008, contrast: 1.035, vignette: 0.014 },
+    sky: 0xa7c5f7, ground: 0x737e9e, hemi: 0.75,
+    sun: 0xc1d2f2, sun_intensity: 0.35,
+    grade: Grade { saturation: 1.04, warmth: -0.019, contrast: 1.055, vignette: 0.024 },
 };
-pub const SUN_POSITION: Vec3 = Vec3::new(24.0, 7.0, 16.0);
-pub const DISTANT_HAZE: u32 = 0x575f89;
-pub const HAZE_START: f32 = 42.0;
-pub const HAZE_END: f32 = 133.0;
+pub const SUN_POSITION: Vec3 = Vec3::new(24.0, 10.0, 16.0);
+pub const DISTANT_HAZE: u32 = 0x657390;
+pub const HAZE_START: f32 = 40.0;
+pub const HAZE_END: f32 = 119.0;
 pub const TEXTURE_ANISOTROPY: u16 = 8;
 
 // Cool skylight inside the verandah, warm sun across the lawn, and softer distant scenery.

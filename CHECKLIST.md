@@ -16,6 +16,8 @@
 
 ## Already in the game ✅
 
+- Bush Servo separates amber shelter and shop lighting from cooler ground and hazy blue hills. Softer local light pools and stronger contact shading give the picnic furniture, props and characters more depth. Prototype 0.23.90.
+
 - The original googly eyes and moving pupils are back, with their springy bounce on footsteps, landings and turns. Prototype 0.23.89.
 
 - Picnic Regular, Road Crew and Dusk Runner have fitted cloth panels that bend with the character, with softer chin and hand shading. Prototype 0.23.88.

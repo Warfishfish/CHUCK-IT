@@ -339,15 +339,22 @@ pub fn spawn_afternoon_sky(
         let colours: Vec<[f32; 4]> = positions.iter().map(|p| {
             let height = (p[1] / 180.0).max(0.0);
             if dusk {
-                let horizon = Vec3::new(0.54, 0.35, 0.44);
-                let cobalt = Vec3::new(0.096, 0.155, 0.31);
-                let base = horizon.lerp(cobalt, (height / 0.45).clamp(0., 1.).powf(0.68));
                 let azimuth = p[0].atan2(p[2]);
-                let wind = (azimuth * 5.).sin() * 0.34 + (azimuth * 11.).cos() * 0.19;
-                let streak = (height * 93. + wind * 1.4).sin().max(0.).powf(4.)
-                    * (1. - ((height - 0.155 - wind * 0.06) / 0.17).abs()).max(0.);
-                let rose = Vec3::new(0.73, 0.34, 0.36);
-                let c = base.lerp(rose, streak * 0.53);
+                let horizon = Vec3::new(0.56, 0.48, 0.58);
+                let zenith = Vec3::new(0.19, 0.26, 0.43);
+                let base = horizon.lerp(zenith, (height / 0.66).clamp(0., 1.).powf(0.54));
+                // Thin, broken cloud bands retain the last pink light along their lower edges.
+                let drift = (azimuth * 5. + 1.2).sin() * 0.34
+                    + (azimuth * 9. - 0.6).cos() * 0.18;
+                let (band, slope) = (height * 57. + drift + (azimuth * 3.).sin() * 0.45).sin_cos();
+                let gaps = (0.63 + (azimuth * 7. + height * 22.).cos() * 0.23
+                    + (azimuth * 13. - height * 31.).sin() * 0.17).clamp(0., 1.);
+                let height_fade = (1. - ((height - 0.19) / 0.23).abs()).max(0.);
+                let band = band.max(0.);
+                let cloud = band.powf(2.5) * gaps * height_fade;
+                let edge = band * (1. - band) * slope.max(0.) * gaps * height_fade;
+                let c = base.lerp(Vec3::new(0.26, 0.29, 0.43), cloud * 0.61)
+                    .lerp(Vec3::new(0.80, 0.48, 0.54), edge * 1.7);
                 return [c.x, c.y, c.z, 1.];
             }
             let t = (height / 0.7).clamp(0.0, 1.0).powf(if crate::backyard_finish::enabled(){0.85}else{0.5});

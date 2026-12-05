@@ -5,11 +5,12 @@ use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 
-// One pool per shelter bay, with smaller lights for the picnic tables.
-const SHELTER_LIGHT: f32 = 188_000.;
-const PICNIC_LIGHT: f32 = 12_000.;
-pub const CONTACT_ALPHA: f32 = 0.22;
-pub const CHARACTER_CONTACT_ALPHA: f32 = 0.17;
+// Two downward pools under the shelter, with smaller lights at the tables and shopfront.
+const SHELTER_LIGHT: f32 = 252_000.;
+const PICNIC_LIGHT: f32 = 16_000.;
+const SHOP_LIGHT: f32 = 141_000.;
+pub const CONTACT_ALPHA: f32 = 0.32;
+pub const CHARACTER_CONTACT_ALPHA: f32 = 0.24;
 #[derive(Component)]
 struct DepthRoot;
 #[derive(Component)]
@@ -131,7 +132,7 @@ fn sync(
         // A soft, additive colour pass simulates the reflected tube light on dry earth.
         // Place it under the road paint, shade texture and existing contact shadows.
         let spill = mats.add(StandardMaterial {
-            base_color: Color::linear_rgba(0.60, 0.24, 0.063, 0.49),
+            base_color: Color::linear_rgba(0.68, 0.32, 0.10, 0.36),
             alpha_mode: AlphaMode::Add,
             unlit: true,
             cull_mode: None,
@@ -146,11 +147,12 @@ fn sync(
         (mesh, mat, spill)
     };
     for (x, z, w, depth) in [
-        (0., 11.6, 6.1, 5.0),
-        (-1.3, 7.4, 4.6, 3.1),
+        (0., 12.5, 6.4, 4.9),
+        (-0.7, 7.5, 5.7, 4.2),
         (-7.7, -2.7, 2.5, 1.8),
         (9.3, -2.7, 2.7, 1.9),
-        (-14.0, -18.9, 6.9, 2.8),
+        (-18.2, -14.8, 7.1, 3.2),
+        (-8.1, -14.8, 6.8, 3.0),
     ] {
         commands.spawn((
             Mesh3d(mesh.clone()),
@@ -199,12 +201,12 @@ fn spawn_fixtures(
     });
     let diffuser = materials.add(StandardMaterial {
         // Keep the diffuser amber even on graphics profiles without bloom.
-        base_color: Color::srgb(1., 0.86, 0.62),
+        base_color: Color::linear_rgb(1., 0.81, 0.47),
         unlit: true,
         ..default()
     });
     let strip_housing = meshes.add(Cuboid::new(2.15, 0.095, 0.18));
-    let strip_diffuser = meshes.add(Cuboid::new(1.98, 0.076, 0.14));
+    let strip_diffuser = meshes.add(Cuboid::new(1.98, 0.095, 0.19));
     let post_plate = meshes.add(Cuboid::new(0.24, 0.34, 0.032));
     let bolt = meshes.add(Sphere::new(0.026).mesh().uv(8, 5));
     let pendant_rod = meshes.add(Cylinder::new(0.025, 0.42));
@@ -253,16 +255,35 @@ fn spawn_fixtures(
         fixture(&lantern_base, &enamel, Vec3::new(x + 0.86, 1.16, -2.64));
     }
 
+    for (at, target, intensity) in [
+        (Vec3::new(0., 3.12, 13.5), Vec3::new(0., 0., 13.1), SHELTER_LIGHT),
+        (Vec3::new(-0.5, 3.17, 7.4), Vec3::new(-0.6, 0., 7.9), SHELTER_LIGHT * 0.82),
+    ] {
+        // Wide cones keep the timber rafters from picking up an inverse-square hotspot.
+        commands.spawn((
+            SpotLight {
+                color: Color::srgb(1., 0.77, 0.48),
+                intensity,
+                range: 9.5,
+                radius: 0.7,
+                inner_angle: 0.72,
+                outer_angle: 1.15,
+                shadow_maps_enabled: false,
+                ..default()
+            },
+            Transform::from_translation(at).looking_at(target, Vec3::Y),
+            ChildOf(root),
+        ));
+    }
     for (at, intensity, range) in [
-        (Vec3::new(0., 3.22, 13.5), SHELTER_LIGHT, 9.),
-        (Vec3::new(0., 3.38, 8.8), SHELTER_LIGHT * 0.79, 8.5),
         (Vec3::new(-7.64, 1.38, -2.64), PICNIC_LIGHT, 3.9),
         (Vec3::new(9.36, 1.38, -2.64), PICNIC_LIGHT, 3.9),
-        (Vec3::new(-14., 2.5, -19.2), 67_000., 7.1),
+        (Vec3::new(-18.2, 2.81, -14.0), SHOP_LIGHT, 7.8),
+        (Vec3::new(-8.1, 2.81, -14.0), SHOP_LIGHT * 0.91, 7.8),
     ] {
         commands.spawn((
             PointLight {
-                color: Color::srgb(1., 0.69, 0.37),
+                color: Color::srgb(1., 0.74, 0.43),
                 intensity,
                 range,
                 radius: 0.5,
