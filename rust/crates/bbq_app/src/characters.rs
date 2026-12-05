@@ -70,6 +70,22 @@ struct PupilPart {
 #[derive(Component)]
 struct BellyNode;
 
+#[derive(Component, Clone, Copy)]
+enum ClothSway {
+    Hem,
+    Sleeve,
+}
+
+impl ClothSway {
+    fn for_node(name: &str) -> Option<Self> {
+        match name {
+            "Singlet" | "SingletHem" | "PicnicFabric" | "RoadCrewFabric" | "DuskRunnerFabric" => Some(Self::Hem),
+            "WorkwearShirt" | "RoadCrewTop" | "DuskRunnerTop" => Some(Self::Sleeve),
+            _ => None,
+        }
+    }
+}
+
 /// A foot (or its thong or strap): it steps as the blob walks.
 #[derive(Component)]
 struct FootPart {
@@ -389,6 +405,9 @@ fn spawn_model(
                     let base = tfs.get(node).map(|t| t.translation).unwrap_or_default();
                     if name.as_str() == "Torso" || crate::face::is_morphing_top(name.as_str()) || crate::face::shorts_kind(name.as_str()).is_some() {
                         commands.entity(node).insert((BellyNode, Blob(i)));
+                    }
+                    if let Some(sway) = ClothSway::for_node(name.as_str()) {
+                        commands.entity(node).insert((sway, BellyNode, Blob(i)));
                     }
                     if let Some(kind) = crate::face::shorts_kind(name.as_str()) {
                         commands.entity(node).insert(crate::face::ShortsPiece { owner: crate::face::FaceOwner::Blob(i), kind });
@@ -1150,7 +1169,7 @@ fn viewer_keys(keys: Res<ButtonInput<KeyCode>>, mut game: ResMut<Game>, mut cast
 /// `--pose flying|cartwheel|timber|fall|sit|drag|taunt|laugh|dance` (testing and screenshots): every
 /// practice blob strikes that pose a moment after the round starts (the same as pressing J, K, L,
 /// N or M), so pictures can check the poses against the bodies, feet and legs.
-fn test_pose(mut game: ResMut<Game>, mut frame: Local<u32>, mut want: Local<Option<Option<String>>>) {
+fn test_pose(mut game: ResMut<Game>, mut frame: Local<u32>, mut want: Local<Option<Option<String>>>, mut run_fixture: Local<Option<bool>>) {
     let want = want.get_or_insert_with(|| {
         let args: Vec<String> = std::env::args().collect();
         args.iter().position(|a| a == "--pose").and_then(|i| args.get(i + 1)).cloned()
@@ -1159,18 +1178,23 @@ fn test_pose(mut game: ResMut<Game>, mut frame: Local<u32>, mut want: Local<Opti
     *frame += 1;
     // Opt-in visual fixture; never active in normal gameplay.
     if pose == "locomotion" {
+        let running = *run_fixture.get_or_insert_with(|| {
+            let args: Vec<_> = std::env::args().collect();
+            ["--shot", "--run-fixture"].iter().all(|flag| args.iter().any(|arg| arg == flag))
+        });
         game.options.bots_on = false;
         let t = ((*frame).saturating_sub(320) as f32 / 60.0).min(10.0);
         let travel = (t - 1.0).clamp(0.0, 6.0);
-        let angle = travel * 0.7;
+        let (radius, rate) = if running { (2.5, 1.8) } else { (1.3, 0.7) };
+        let angle = travel * rate;
         let moving = t > 1.0 && t < 7.0;
         for (k, d) in game.dummies.iter_mut().take(3).enumerate() {
             d.look.legs = bbq_core::appearance::Legs::from_percent([0, 50, 100][k]);
-            d.mover.x = (k as f32 - 1.0) * 4.0 + angle.sin() * 1.3;
-            d.mover.z = angle.cos() * 1.3 - 1.3;
+            d.mover.x = (k as f32 - 1.0) * 4.0 + angle.sin() * radius;
+            d.mover.z = (angle.cos() - 1.0) * radius;
             d.mover.y = 0.0; d.mover.vy = 0.0; d.mover.grounded = true;
-            d.mover.vx = if moving { angle.cos() * 0.91 } else { 0.0 };
-            d.mover.vz = if moving { -angle.sin() * 0.91 } else { 0.0 };
+            d.mover.vx = if moving { angle.cos() * radius * rate } else { 0.0 };
+            d.mover.vz = if moving { -angle.sin() * radius * rate } else { 0.0 };
             d.face = if t > 8.0 { 0.0 } else { angle + std::f32::consts::FRAC_PI_2 };
             d.bot.winding = false; d.bot.wind_progress = 0.0;
         }
@@ -1763,6 +1787,8 @@ struct EyeStyle {
 
 /// How strong all the eye movement is (1 = the full cartoon version). Marcus: a little less.
 const EYE_STRENGTH: f32 = 0.6;
+const CLOTH_HEM_FOLLOW: f32 = 11.0;
+const CLOTH_SLEEVE_FOLLOW: f32 = 16.0;
 
 fn eye_style(c: Character) -> EyeStyle {
     let s = eye_style_full(c);
@@ -1827,6 +1853,8 @@ struct EyeDrive {
     roll_v: f32,
     sq: f32,
     sq_v: f32,
+    hem_sway: f32,
+    sleeve_sway: f32,
     /// Last frame's facing and stun, to see turns and hits.
     face: f32,
     stunned: bool,
@@ -1843,7 +1871,7 @@ fn animate_face_and_feet(
     mut eyes: Query<(&Blob, &mut EyePart, &mut Transform), (Without<PupilPart>, Without<FootPart>)>,
     mut pupils: Query<(&Blob, &mut PupilPart, &mut Transform), (Without<EyePart>, Without<FootPart>)>,
     mut feet: Query<(&Blob, &FootPart, &mut Transform), (Without<EyePart>, Without<PupilPart>)>,
-    mut bellies: Query<(&Blob, &mut bevy::mesh::morph::MorphWeights), With<BellyNode>>,
+    mut bellies: Query<(&Blob, &mut bevy::mesh::morph::MorphWeights, Option<&ClothSway>), With<BellyNode>>,
     mut bodies: Query<(&Blob, &mut Transform), (With<BlobBody>, Without<EyePart>, Without<PupilPart>, Without<FootPart>, Without<HandR>, Without<HandL>)>,
     mut hands_r: Query<(&Blob, &mut Transform), (With<HandR>, Without<HandL>, Without<EyePart>, Without<PupilPart>, Without<FootPart>, Without<BlobBody>)>,
     mut hands_l: Query<(&Blob, &mut Transform), (With<HandL>, Without<HandR>, Without<EyePart>, Without<PupilPart>, Without<FootPart>, Without<BlobBody>)>,
@@ -1907,6 +1935,17 @@ fn animate_face_and_feet(
             (dy / dt).clamp(-8.0, 8.0)
         };
         let roll_target = (yaw_rate * speed[i] * 0.006 - accel[i].x * 0.004).clamp(-0.18, 0.18);
+        // Trail the turn and let the cuffs respond a little sooner than the loose hem.
+        let run = (motion.speed / 5.0).clamp(0.0, 1.0);
+        let turn = if dr.initialized {
+            (-yaw_rate / 6.0).clamp(-1.0, 1.0) * (0.23 + run * 0.32)
+        } else {
+            0.0
+        };
+        let hem = turn + (motion.phase - 0.55).sin() * run * 0.42;
+        let sleeve = turn * 0.70 + (motion.phase - 0.18).sin() * run * 0.33;
+        dr.hem_sway = crate::locomotion::ease(dr.hem_sway, hem, CLOTH_HEM_FOLLOW, dt);
+        dr.sleeve_sway = crate::locomotion::ease(dr.sleeve_sway, sleeve, CLOTH_SLEEVE_FOLLOW, dt);
         dr.lean_v += ((fwd_lean - dr.lean) * 90.0 - dr.lean_v * 11.0) * dt;
         dr.lean += dr.lean_v * dt;
         dr.roll_v += ((roll_target - dr.roll) * 90.0 - dr.roll_v * 11.0) * dt;
@@ -1934,7 +1973,7 @@ fn animate_face_and_feet(
         tf.rotation *= Quat::from_rotation_x(dr.lean) * Quat::from_rotation_z(dr.roll + crooked);
         tf.scale *= Vec3::new(1.0 + dr.sq * 0.55, 1.0 - dr.sq, 1.0 + dr.sq * 0.55);
     }
-    for (b, mut w) in &mut bellies {
+    for (b, mut w, sway) in &mut bellies {
         let Some(dr) = drive.get(b.0) else { continue };
         let size = game.dummies.get(b.0).map_or(1.0, |d| d.belly);
         let ws = w.weights_mut();
@@ -1951,6 +1990,11 @@ fn animate_face_and_feet(
                 crate::style::Style::Clay => 3.0,
             };
             ws[1] = dr.sag * size.max(0.3) * flop;
+        }
+        match sway {
+            Some(ClothSway::Hem) if ws.len() == 3 => ws[2] = dr.hem_sway,
+            Some(ClothSway::Sleeve) if ws.len() == 1 => ws[0] = dr.sleeve_sway,
+            _ => {}
         }
     }
     let walk = |i: usize| (speed.get(i).copied().unwrap_or(0.0) / 4.0).clamp(0.0, 1.0);

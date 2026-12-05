@@ -7,7 +7,7 @@ morphs, materials and animation hierarchy.
 from pathlib import Path
 from runpy import run_path
 from math import cos, sin
-from struct import unpack_from
+from struct import pack, unpack_from
 
 import bpy
 from mathutils import Vector
@@ -181,6 +181,57 @@ def shade_skin(doc, blob, nodes):
             blob.extend(colors)
 
 
+def add_cloth_sway(doc, blob, nodes):
+    """Add signed morph targets whose movement fades out at the sewn edges."""
+    shirt = props(doc, nodes["Singlet"])[0]
+    bounds = doc["accessors"][shirt["attributes"]["POSITION"]]
+    low, high = bounds["min"][1], bounds["max"][1]
+    width = max(abs(bounds["min"][0]), bounds["max"][0])
+
+    def hem(x, y, z):
+        free = max(0.0, min(1.0, (high - y) / (high - low))) ** 2.5
+        # A shallow twist keeps the cloth wrapped around the belly.
+        return (.104 * z * free, .024 * x / width * free, -.104 * x * free)
+
+    def sleeve(x, _y, _z):
+        edge = (abs(x) - width * .70) / (width * .35 + .075)
+        free = max(0.0, min(1.0, edge)) ** 2
+        side = 1.0 if x > 0.0 else -1.0
+        return (.008 * free, .032 * side * free, .047 * side * free)
+
+    for names, morph_name, offset in [
+        (("Singlet", "SingletHem", "PicnicFabric", "RoadCrewFabric", "DuskRunnerFabric"),
+         "HemSway", hem),
+        (("WorkwearShirt", "RoadCrewTop", "DuskRunnerTop"), "SleeveSway", sleeve),
+    ]:
+        for name in names:
+            mesh = doc["meshes"][nodes[name]["mesh"]]
+            weights = mesh.setdefault("weights", [])
+            target_names = mesh.setdefault("extras", {}).setdefault("targetNames", [])
+            assert morph_name not in target_names
+            for primitive in mesh["primitives"]:
+                source = doc["accessors"][primitive["attributes"]["POSITION"]]
+                deltas = [offset(*point) for point in points(doc, blob, source)]
+                blob.extend(b"\0" * (-len(blob) % 4))
+                view = len(doc["bufferViews"])
+                doc["bufferViews"].append({"buffer": 0, "byteOffset": len(blob),
+                                           "byteLength": 12 * len(deltas)})
+                index = len(doc["accessors"])
+                axes = list(zip(*deltas))
+                doc["accessors"].append({
+                    "bufferView": view, "componentType": 5126, "type": "VEC3",
+                    "count": len(deltas), "min": [min(axis) for axis in axes],
+                    "max": [max(axis) for axis in axes],
+                })
+                targets = primitive.setdefault("targets", [])
+                assert len(targets) == len(weights)
+                targets.append({"POSITION": index})
+                for delta in deltas:
+                    blob.extend(pack("<fff", *delta))
+            target_names.append(morph_name)
+            weights.append(0.0)
+
+
 def fit(scene, doc, blob, nodes):
     shirt = props(doc, nodes["Singlet"])[0]
     cloth = points(doc, blob, doc["accessors"][shirt["attributes"]["POSITION"]])
@@ -267,6 +318,7 @@ def build_outfits(source_dir, output_dir):
                 tool["append"](doc, blob, additions, data,
                                {node["name"]: nodes["Body"] for node in additions["nodes"]})
                 shade_skin(doc, blob, nodes)
+                add_cloth_sway(doc, blob, {node["name"]: node for node in doc["nodes"]})
                 save(output_dir / source.name, doc, blob)
                 print(source.name, "three outfits fitted")
             finally:

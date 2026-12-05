@@ -16,6 +16,8 @@
 
 ## Already in the game ✅
 
+- Shirt hems and sleeve cuffs sway subtly with running and turns, then settle when the blob stops. Prototype 0.23.92.
+
 - Servo Workwear, Road Crew and Dusk Runner have continuous tapered sleeves with rolled cuffs. The fitted outfits have softer cloth folds and thinner trim that follow the existing movement. Prototype 0.23.91.
 
 - Bush Servo separates amber shelter and shop lighting from cooler ground and hazy blue hills. Softer local light pools and stronger contact shading give the picnic furniture, props and characters more depth. Prototype 0.23.90.
