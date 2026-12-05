@@ -1,7 +1,7 @@
 """Fit the three additional Bush Servo outfits to the current character assets.
 
-Stage the last Servo Workwear GLBs in dist/bush-outfits/baseline, then run this
-script in Blender. It adds optional meshes to each rig and retains its original
+Stage fresh output from make_servo_workwear.py in dist/bush-outfits/baseline,
+then run this script in Blender. It adds optional meshes to each rig and retains its original
 morphs, materials and animation hierarchy.
 """
 from pathlib import Path
@@ -37,6 +37,7 @@ PALETTES = {
         ("Dusty silver reflective tape", (.46, .52, .52)),
         ("Brown workboot", (.147, .101, .065)),
         ("Oil darkened rubber", (.058, .056, .049)),
+        ("Turned blue twill cuff", (.118, .184, .305)),
     ],
     "DuskRunner": [
         ("Mulberry ripstop", (.26, .097, .174)),
@@ -50,7 +51,7 @@ PALETTES = {
 
 def cloth_detail(scene, outfit, tree, cloth, triangles, morphs, low, high, palette):
     """Build curved fabric panels on the front of the existing shirt."""
-    verts, faces, slots = [], [], []
+    verts, faces, slots, shades = [], [], [], []
     deltas = [[] for _ in morphs]
     profiles = {}
 
@@ -91,8 +92,12 @@ def cloth_detail(scene, outfit, tree, cloth, triangles, morphs, low, high, palet
                     moved = [p + Vector(target[i]) for p, i in zip(base, triangle)]
                     dx, dy, dz = barycentric_transform(point, *base, *moved) - point
                     offsets.append(Vector((dx, -dz, dy)))
-                x, y, z = point + radial * lift
+                # A broad crease continues across adjacent panels and seams.
+                crease = sin(5.5 * arc + 4.1 * level) * (1.0 - level) ** 2
+                x, y, z = point + radial * (lift + .011 * crease)
                 verts.append((x, -z, y))
+                shade = .96 + .04 * crease - .08 * (1.0 - level)
+                shades.append((shade, shade, shade, 1.0))
         for row in range(rows):
             for col in range(steps):
                 i = start + row * (steps + 1) + col
@@ -102,33 +107,37 @@ def cloth_detail(scene, outfit, tree, cloth, triangles, morphs, low, high, palet
     if outfit == "Picnic":
         # Two soft straps and a wide scoop in contrasting cotton tape.
         panel((-1.15, 1.15), lambda u: .65 + .16 * abs(2 * u - 1)**2,
-              lambda u: .70 + .16 * abs(2 * u - 1)**2, 1, .025)
+              lambda u: .69 + .16 * abs(2 * u - 1)**2, 1, .023)
         panel((.36, .78), lambda u: .36 + .07 * abs(2 * u - 1),
               lambda u: .60, 0, .034)
         panel((.36, .78), lambda u: .57, lambda u: .60, 4, .039)
     elif outfit == "RoadCrew":
         # A broad ochre shoulder panel and reflective piping read from across the road.
-        panel((-1.44, 1.44), lambda u: .63 - .19 * abs(2*u-1),
+        panel((-1.44, 1.44), lambda u: .60 - .16 * abs(2*u-1)**2,
               lambda u: .88, 1, .035)
-        panel((-1.44, 1.44), lambda u: .62 - .19 * abs(2*u-1),
-              lambda u: .66 - .19 * abs(2*u-1), 2, .041)
+        panel((-1.44, 1.44), lambda u: .60 - .16 * abs(2*u-1)**2,
+              lambda u: .625 - .16 * abs(2*u-1)**2, 2, .041)
         for a, b in [(-.87, -.24), (.24, .87)]:
             panel((a, b), lambda u: .39 + .04 * abs(2*u-1),
-                  lambda u: .61, 0, .055)
+                  lambda u: .59, 0, .047)
     else:
         # Two curved ripstop panels form a low-profile zip jacket.
         panel((-1.48, -.035), lambda u: .37 + .17 * (1-u)**2,
               lambda u: .87, 0, .035)
         panel((.035, 1.48), lambda u: .37 + .17 * u**2,
               lambda u: .87, 0, .035)
-        panel((-.065, .065), lambda u: .31, lambda u: .91, 1, .048)
-        panel((-.018, .018), lambda u: .34, lambda u: .89, 2, .052)
+        panel((-.046, .046), lambda u: .31, lambda u: .91, 1, .048)
+        panel((-.013, .013), lambda u: .34, lambda u: .89, 2, .052)
 
     if not faces:
         raise RuntimeError("No fabric panels fitted for " + outfit)
     mesh = bpy.data.meshes.new(outfit + "Fabric")
     mesh.from_pydata(verts, [], faces)
     mesh.update()
+    shading = mesh.color_attributes.new(name="ClothShade", type="FLOAT_COLOR", domain="POINT")
+    for vertex, rgba in zip(shading.data, shades):
+        vertex.color = rgba
+    mesh.color_attributes.active_color = shading
     for material in palette:
         mesh.materials.append(material)
     for face, slot in zip(mesh.polygons, slots):
@@ -196,6 +205,7 @@ def fit(scene, doc, blob, nodes):
         palette = [tool["make_material"](name, rgb) for name, rgb in colours]
         cloth_detail(scene, outfit, tree, cloth, triangles, morphs, bottom, top, palette)
         patches = []
+        sleeves = []
 
         def patch(x, y, size, slot, angle=0., lift=.043, form="box"):
             patches.append((form, (x, y, front(x,y)+lift), size, slot, angle))
@@ -205,24 +215,18 @@ def fit(scene, doc, blob, nodes):
                 sleeve_x = side*width*.84
                 y = top-.185
                 z = front(sleeve_x,y)*.59
-                patches.extend([
-                    ("ball",(sleeve_x,y,z),(.119,.125,.14),0,side*.20),
-                    ("ball",(sleeve_x+side*.054,y-.068,z),(.103,.075,.128),1,side*.37),
-                    ("ball",(sleeve_x+side*.091,y-.108,z),(.072,.022,.117),2,side*.37),
-                ])
+                sleeves.append(((sleeve_x-side*.070,y+.053,z),
+                                (sleeve_x+side*.083,y-.083,z),.102,.120,0,5))
         elif outfit == "DuskRunner":
             for side in [-1,1]:
                 x = side*width*.84
                 y = top-.19
                 z = front(x,y)*.55
-                patches.extend([
-                    ("ball",(x,y,z),(.127,.129,.141),0,side*.25),
-                    ("ball",(x+side*.059,y-.105,z),(.110,.099,.120),0,side*.39),
-                    ("ball",(x+side*.102,y-.156,z),(.081,.037,.108),1,side*.39),
-                ])
-            patch(0,top-.103,(.010,.024,.010),2,lift=.060,form="ball")
-        if patches:
-            accessory(scene, outfit+"Top", patches, palette)
+                sleeves.append(((x-side*.074,y+.060,z),
+                                (x+side*.097,y-.123,z),.101,.121,0,1))
+            patch(0,top-.103,(.009,.018,.008),2,lift=.057,form="ball")
+        if patches or sleeves:
+            accessory(scene, outfit+"Top", patches, palette, sleeves)
 
         for side in ["L","R"]:
             foot = props(doc,nodes["Foot"+side])[0]

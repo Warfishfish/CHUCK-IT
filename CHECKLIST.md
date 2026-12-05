@@ -16,6 +16,8 @@
 
 ## Already in the game ✅
 
+- Servo Workwear, Road Crew and Dusk Runner have continuous tapered sleeves with rolled cuffs. The fitted outfits have softer cloth folds and thinner trim that follow the existing movement. Prototype 0.23.91.
+
 - Bush Servo separates amber shelter and shop lighting from cooler ground and hazy blue hills. Softer local light pools and stronger contact shading give the picnic furniture, props and characters more depth. Prototype 0.23.90.
 
 - The original googly eyes and moving pupils are back, with their springy bounce on footsteps, landings and turns. Prototype 0.23.89.

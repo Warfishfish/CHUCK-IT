@@ -4,6 +4,7 @@ Stage the source GLBs in dist/servo-workwear/baseline before running. The origin
 skin, wardrobe morphs, UVs and body hierarchy are retained.
 """
 import json
+from math import cos, sin, tau
 from pathlib import Path
 import struct
 
@@ -65,13 +66,46 @@ def make_material(name, rgb):
     return mat
 
 
-def accessory(scene, name, specs, palette):
+def tapered_sleeve(bm, start, end, radius, depth, shell, cuff):
+    """A single continuous sleeve with a rolled edge and a short inner lip."""
+    def blender(v):
+        return Vector((v[0], -v[2], v[1]))
+
+    start, end = blender(start), blender(end)
+    axis = (end - start).normalized()
+    cross = axis.cross(Vector((0., 1., 0.))).normalized()
+    front = axis.cross(cross)
+    profile = [
+        (0., 1.00, shell), (.29, 1.08, shell), (.63, .99, shell),
+        (.80, .91, shell), (.86, .96, cuff), (.96, .95, cuff),
+        (1., .88, cuff), (.96, .81, cuff), (.83, .80, shell),
+    ]
+    sides = 24
+    rings = []
+    for t, size, _ in profile:
+        centre = start.lerp(end, t)
+        ring = []
+        for index in range(sides):
+            angle = tau * index / sides
+            fold = 1.0 + .045 * sin(angle * 3.0 + t * 4.2) * (1.0 - t)
+            offset = cross * (radius * cos(angle)) + front * (depth * sin(angle))
+            ring.append(bm.verts.new(centre + offset * size * fold))
+        rings.append(ring)
+    for row, (first, second) in enumerate(zip(rings, rings[1:])):
+        for i in range(sides):
+            j = (i + 1) % sides
+            face = bm.faces.new((first[i], first[j], second[j], second[i]))
+            face.material_index = profile[row][2]
+            face.smooth = True
+
+
+def accessory(scene, name, specs, palette, sleeves=()):
     mesh=bpy.data.meshes.new(name)
     bm=bmesh.new()
     for form, pos, scale, slot, angle in specs:
         mat=Matrix.Translation(Vector((pos[0],-pos[2],pos[1]))) @ Matrix.Rotation(angle,4,'Y')
         mat=mat @ Matrix.Diagonal(Vector((scale[0],scale[2],scale[1],1)))
-        if form=='box':
+        if form in ('box', 'soft_box'):
             result=bmesh.ops.create_cube(bm,size=2.,matrix=mat)
         else:
             result=bmesh.ops.create_uvsphere(bm,u_segments=12,v_segments=8,radius=1.,matrix=mat)
@@ -79,6 +113,15 @@ def accessory(scene, name, specs, palette):
         for f in {f for v in verts for f in v.link_faces}:
             f.material_index=slot
             f.smooth=form!='box'
+        if form == 'soft_box':
+            edges = {edge for vert in verts for edge in vert.link_edges}
+            bevel = bmesh.ops.bevel(bm, geom=list(edges), offset=min(scale) * .70,
+                                   segments=3, affect='EDGES', material=slot)
+            for face in bevel['faces']:
+                face.smooth = True
+    for sleeve in sleeves:
+        tapered_sleeve(bm, *sleeve)
+    bm.normal_update()
     bm.to_mesh(mesh)
     bm.free()
     for mat in palette:
@@ -99,30 +142,28 @@ def add_wardrobe(scene, doc, blob, nodes, palette):
         nearby=[z for px,py,z in positions if z>0 and abs(x-px)<.065 and abs(y-py)<.085]
         return max(nearby,default=width*.72)
     details=[]
+    sleeves=[]
     for side in [-1,1]:
         x=side*width*.34
         y=top-.10
-        details.append(('box',(x,y,front(x,y)+.013),(width*.21,.061,.020),1,side*.48))
+        details.append(('soft_box',(x,y,front(x,y)+.012),(width*.22,.051,.014),1,side*.43))
         x=side*width*.44
         y=top-.236
-        z=front(x,y)+.045
+        z=front(x,y)+.027
         details.extend([
-            ('box',(x,y,z),(width*.19,.052,.022),0,side*.13),
-            ('box',(x,y+.043,z+.013),(width*.20,.019,.015),1,side*.13),
-            ('ball',(x,y+.043,z+.031),(.012,.012,.009),2,0),
+            ('soft_box',(x,y,z),(width*.20,.052,.015),0,side*.10),
+            ('soft_box',(x,y+.040,z+.009),(width*.20,.014,.010),1,side*.10),
+            ('ball',(x,y+.039,z+.021),(.009,.009,.005),2,0),
         ])
         # Short rolled sleeves remain at the shoulder while the hands swing.
         x=side*width*.84
         y=top-.18
         z=front(x,y)*.57
-        details.extend([
-            ('ball',(x,y,z),(.105,.100,.135),0,side*.22),
-            ('ball',(x+side*.055,y-.065,z),(.079,.034,.121),3,side*.17),
-        ])
+        sleeves.append(((x-side*.066,y+.045,z),(x+side*.086,y-.065,z),.097,.121,0,3))
     for offset in [.153,.249,.345]:
         y=top-offset
-        details.append(('ball',(0.,y,front(0.,y)+.065),(.015,.015,.012),2,0))
-    accessory(scene,'WorkwearShirt',details,palette)
+        details.append(('ball',(0.,y,front(0.,y)+.036),(.012,.012,.007),2,0))
+    accessory(scene,'WorkwearShirt',details,palette,sleeves)
     for side in ['L','R']:
         foot=nodes['Foot'+side]
         a=doc['accessors'][props(doc,foot)[0]['attributes']['POSITION']]
@@ -163,8 +204,9 @@ def append(doc,blob,extra,data,parents):
         doc[key].extend(extra[key])
 
 
-if __name__ == "__main__":
-    for source in sorted(BASE.glob('blob_*.glb')):
+def build_workwear(source_dir, output_dir):
+    output_dir.mkdir(parents=True,exist_ok=True)
+    for source in sorted(source_dir.glob('blob_*.glb')):
         doc,blob=load_glb(source)
         nodes={n['name']:n for n in doc['nodes']}
         window=bpy.context.window
@@ -175,15 +217,20 @@ if __name__ == "__main__":
             ('Dull brass buttons',(.40,.27,.12)), ('Rolled cotton lining',(.29,.267,.17)),
             ('Dusty boot leather',(.102,.064,.038)), ('Work boot rubber',(.045,.038,.031))
         ]]
-        model=BASE/'details.glb'
+        model=output_dir/'details.glb'
         try:
             window.scene=scene
             add_wardrobe(scene,doc,blob,nodes,palette)
             bpy.ops.export_scene.gltf(filepath=str(model),export_format='GLB',use_active_scene=True,export_texcoords=False)
             extra,data=load_glb(model)
             append(doc,blob,extra,data,{'WorkwearShirt':nodes['Body'],'WorkwearBootL':nodes['Body'],'WorkwearBootR':nodes['Body']})
-            save_glb(ASSETS/source.name,doc,blob)
+            save_glb(output_dir/source.name,doc,blob)
             print(source.name,'fitted')
         finally:
             window.scene=previous
             bpy.data.batch_remove(ids=[scene,*scene.objects,*[o.data for o in scene.objects],*palette])
+            model.unlink(missing_ok=True)
+
+
+if __name__ == "__main__":
+    build_workwear(BASE, ASSETS)
