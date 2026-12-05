@@ -1,6 +1,6 @@
 {
-  "source_commit": "aa4c0a06ff5e9de89063e8c02169f23840b938b4",
+  "source_commit": "c5ff3911870bcab2b972d5b38311bbdea8b4de00",
   "protocol": 40,
-  "release_date": "2026-12-04",
-  "description": "Softer character shading, fitted outfits and eye jiggle, prototype 0.23.88"
+  "release_date": "2026-12-05",
+  "description": "Restored original jiggly character eyes and pupils, prototype 0.23.89"
 }
