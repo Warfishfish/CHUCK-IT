@@ -4,7 +4,6 @@ Stage the source GLBs in dist/servo-workwear/baseline before running. The origin
 skin, wardrobe morphs, UVs and body hierarchy are retained.
 """
 import json
-import math
 from pathlib import Path
 import struct
 
@@ -135,39 +134,6 @@ def add_wardrobe(scene, doc, blob, nodes, palette):
         ],palette)
 
 
-def inset_eyes(doc,blob,nodes):
-    head=nodes['Head']
-    head_y=head['translation'][1]
-    bounds=doc['accessors'][props(doc,head)[0]['attributes']['POSITION']]
-    radius=(bounds['max'][0]-bounds['min'][0])*.5
-    def narrow(eye):
-        for p in props(doc,eye):
-            accessor=doc['accessors'][p['attributes']['POSITION']]
-            view=doc['bufferViews'][accessor['bufferView']]
-            start=view.get('byteOffset',0)+accessor.get('byteOffset',0)
-            old=points(doc,blob,accessor)
-            radii=[max(abs(a),abs(b)) for a,b in zip(accessor['min'],accessor['max'])]
-            factors=[radius*.085/radii[0],radius*.121/radii[1],radius*.060/radii[2]]
-            new=[tuple(value*factor for value,factor in zip(point,factors)) for point in old]
-            for i,point in enumerate(new):
-                struct.pack_into('<fff',blob,start+i*view.get('byteStride',12),*point)
-            accessor['min']=[min(axis) for axis in zip(*new)]
-            accessor['max']=[max(axis) for axis in zip(*new)]
-            material=doc['materials'][p['material']]
-            material['pbrMetallicRoughness'].update(baseColorFactor=[.036,.022,.015,1],roughnessFactor=.91)
-        side=math.copysign(1.,eye['translation'][0])
-        eye['translation']=[side*radius*.29,head_y+radius*.12,radius*.945]
-    seen=set()
-    for side in ['L','R']:
-        eye=nodes['Eye'+side]
-        # The exported left and right eyes have distinct meshes.
-        key=props(doc,eye)[0]['attributes']['POSITION']
-        assert key not in seen
-        seen.add(key)
-        narrow(eye)
-        nodes['Pupil'+side].pop('mesh',None)
-
-
 def append(doc,blob,extra,data,parents):
     assert not any(extra.get(key) for key in ['textures','skins','animations','extensionsUsed'])
     blob.extend(b'\0'*(-len(blob)%4))
@@ -216,7 +182,6 @@ if __name__ == "__main__":
             bpy.ops.export_scene.gltf(filepath=str(model),export_format='GLB',use_active_scene=True,export_texcoords=False)
             extra,data=load_glb(model)
             append(doc,blob,extra,data,{'WorkwearShirt':nodes['Body'],'WorkwearBootL':nodes['Body'],'WorkwearBootR':nodes['Body']})
-            inset_eyes(doc,blob,nodes)
             save_glb(ASSETS/source.name,doc,blob)
             print(source.name,'fitted')
         finally:
