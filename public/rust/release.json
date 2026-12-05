@@ -1,6 +1,6 @@
 {
-  "source_commit": "c5ff3911870bcab2b972d5b38311bbdea8b4de00",
+  "source_commit": "ea6ae25bf2505d2fc71b6b92cb40ee0e412f929d",
   "protocol": 40,
   "release_date": "2026-12-05",
-  "description": "Restored original jiggly character eyes and pupils, prototype 0.23.89"
+  "description": "Bush Servo dusk lighting and contact shading, prototype 0.23.90"
 }
