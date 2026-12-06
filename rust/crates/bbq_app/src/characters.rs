@@ -74,13 +74,14 @@ struct BellyNode;
 enum ClothSway {
     Hem,
     Sleeve,
+    Shorts,
 }
 
 impl ClothSway {
     fn for_node(name: &str) -> Option<Self> {
         match name {
             "Singlet" | "SingletHem" | "PicnicFabric" | "RoadCrewFabric" | "DuskRunnerFabric" => Some(Self::Hem),
-            "Shorts_boardies" | "Shorts_boardies_cuff" | "Shorts_budgies" | "Shorts_budgies_cuff" => Some(Self::Hem),
+            "Shorts_boardies" | "Shorts_boardies_cuff" | "Shorts_budgies" | "Shorts_budgies_cuff" => Some(Self::Shorts),
             "WorkwearShirt" | "RoadCrewTop" | "DuskRunnerTop" => Some(Self::Sleeve),
             _ => None,
         }
@@ -1790,6 +1791,7 @@ struct EyeStyle {
 const EYE_STRENGTH: f32 = 0.6;
 const CLOTH_HEM_FOLLOW: f32 = 11.0;
 const CLOTH_SLEEVE_FOLLOW: f32 = 16.0;
+const SHORTS_TURN_GAIN: f32 = 1.6;
 
 fn eye_style(c: Character) -> EyeStyle {
     let s = eye_style_full(c);
@@ -1856,6 +1858,7 @@ struct EyeDrive {
     sq_v: f32,
     hem_sway: f32,
     sleeve_sway: f32,
+    shorts_sway: f32,
     /// Last frame's facing and stun, to see turns and hits.
     face: f32,
     stunned: bool,
@@ -1943,10 +1946,13 @@ fn animate_face_and_feet(
         } else {
             0.0
         };
-        let hem = turn + (motion.phase - 0.55).sin() * run * 0.42;
+        let hem_stride = (motion.phase - 0.55).sin() * run * 0.42;
+        let hem = turn + hem_stride;
         let sleeve = turn * 0.70 + (motion.phase - 0.18).sin() * run * 0.33;
+        let shorts = (turn * SHORTS_TURN_GAIN + hem_stride).clamp(-1.0, 1.0);
         dr.hem_sway = crate::locomotion::ease(dr.hem_sway, hem, CLOTH_HEM_FOLLOW, dt);
         dr.sleeve_sway = crate::locomotion::ease(dr.sleeve_sway, sleeve, CLOTH_SLEEVE_FOLLOW, dt);
+        dr.shorts_sway = crate::locomotion::ease(dr.shorts_sway, shorts, CLOTH_HEM_FOLLOW, dt);
         dr.lean_v += ((fwd_lean - dr.lean) * 90.0 - dr.lean_v * 11.0) * dt;
         dr.lean += dr.lean_v * dt;
         dr.roll_v += ((roll_target - dr.roll) * 90.0 - dr.roll_v * 11.0) * dt;
@@ -1995,6 +2001,7 @@ fn animate_face_and_feet(
         match sway {
             Some(ClothSway::Hem) if ws.len() == 3 => ws[2] = dr.hem_sway,
             Some(ClothSway::Sleeve) if ws.len() == 1 => ws[0] = dr.sleeve_sway,
+            Some(ClothSway::Shorts) if ws.len() == 3 => ws[2] = dr.shorts_sway,
             _ => {}
         }
     }
