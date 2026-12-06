@@ -1,6 +1,6 @@
 {
-  "source_commit": "151b2de2c97e28c11f2070da211ba7cc464ca680",
+  "source_commit": "0e5a87fe75663452d72ed03b428f23a12454cf30",
   "protocol": 40,
   "release_date": "2026-12-06",
-  "description": "More visible shorts sway on turns, prototype 0.23.95"
+  "description": "Shorts hem flare on sharper turns, prototype 0.23.96"
 }
