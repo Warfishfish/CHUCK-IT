@@ -6,7 +6,7 @@ morphs, materials and animation hierarchy.
 """
 from pathlib import Path
 from runpy import run_path
-from math import cos, sin
+from math import cos, hypot, sin
 from struct import pack, unpack_from
 
 import bpy
@@ -210,23 +210,32 @@ def add_sway_target(doc, blob, node, morph_name, offset):
     weights.append(0.0)
 
 
-def add_shorts_sway(doc, blob, nodes):
+def add_shorts_sway(doc, blob, nodes, *, flare_only=False):
     for name, looseness in (("Shorts_boardies", 1.0), ("Shorts_budgies", .36)):
         shell = props(doc, nodes[name])[0]
         bounds = doc["accessors"][shell["attributes"]["POSITION"]]
         low, waist = bounds["min"][1], bounds["max"][1]
         width = max(abs(bounds["min"][0]), bounds["max"][0])
 
-        def cuff_offset(x, y, z):
+        def cuff_freedom(y):
             height = (waist - y) / (waist - low)
-            free = max(0.0, min(1.0, (height - .18) / .82)) ** 1.6
+            return max(0.0, min(1.0, (height - .18) / .82)) ** 1.6 * looseness
+
+        def cuff_offset(x, y, z):
             # Wrap around the body and lift one side slightly. Both meshes use
             # identical coordinates so the sewn cuff moves with the shell.
-            strength = free * looseness
+            strength = cuff_freedom(y)
             return (.088 * z * strength, .017 * x / width * strength, -.088 * x * strength)
 
-        add_sway_target(doc, blob, nodes[name], "ShortsSway", cuff_offset)
-        add_sway_target(doc, blob, nodes[name + "_cuff"], "ShortsSway", cuff_offset)
+        def cuff_flare(x, y, z):
+            strength = cuff_freedom(y)
+            radial = .063 * strength / max(hypot(x, z), .001)
+            return (x * radial, .014 * strength, z * radial)
+
+        for part in (name, name + "_cuff"):
+            if not flare_only:
+                add_sway_target(doc, blob, nodes[part], "ShortsSway", cuff_offset)
+            add_sway_target(doc, blob, nodes[part], "ShortsFlare", cuff_flare)
 
 
 def add_cloth_sway(doc, blob, nodes):
