@@ -1862,6 +1862,7 @@ struct EyeDrive {
     sleeve_sway: f32,
     shorts_sway: f32,
     shorts_flare: f32,
+    shorts_outer_flare: f32,
     /// Last frame's facing and stun, to see turns and hits.
     face: f32,
     stunned: bool,
@@ -1962,6 +1963,10 @@ fn animate_face_and_feet(
         dr.sleeve_sway = crate::locomotion::ease(dr.sleeve_sway, sleeve, CLOTH_SLEEVE_FOLLOW, dt);
         dr.shorts_sway = crate::locomotion::ease(dr.shorts_sway, shorts, CLOTH_HEM_FOLLOW, dt);
         dr.shorts_flare = crate::locomotion::ease(dr.shorts_flare, flare, CLOTH_HEM_FOLLOW, dt);
+        // A positive yaw turns toward local +X, leaving the left cuff on the outside.
+        dr.shorts_outer_flare = crate::locomotion::ease(
+            dr.shorts_outer_flare, flare.copysign(yaw_rate), CLOTH_HEM_FOLLOW, dt,
+        );
         dr.lean_v += ((fwd_lean - dr.lean) * 90.0 - dr.lean_v * 11.0) * dt;
         dr.lean += dr.lean_v * dt;
         dr.roll_v += ((roll_target - dr.roll) * 90.0 - dr.roll_v * 11.0) * dt;
@@ -2014,6 +2019,10 @@ fn animate_face_and_feet(
                 ws[2] = dr.shorts_sway;
                 if let Some(flare) = ws.get_mut(3) {
                     *flare = dr.shorts_flare;
+                }
+                if let Some(cuffs) = ws.get_mut(4..6) {
+                    cuffs[0] = dr.shorts_outer_flare.max(0.0);
+                    cuffs[1] = (-dr.shorts_outer_flare).max(0.0);
                 }
             }
             _ => {}

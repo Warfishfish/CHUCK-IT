@@ -281,6 +281,8 @@ fn shot_camera(
             std::f32::consts::PI // from behind (names on shirts)
         } else if args.iter().any(|a| a == "--bot-profile") {
             std::f32::consts::FRAC_PI_2
+        } else if args.iter().any(|a| a == "--bot-left") {
+            -1.1
         } else if args.iter().any(|a| a == "--bot-side") {
             1.1
         } else {

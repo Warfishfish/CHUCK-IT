@@ -16,7 +16,7 @@
 
 ## Already in the game ✅
 
-- Shorts cuffs follow the stride, trail through turns and flare out slightly on sharper running turns. Fitted swimmers move less. Prototype 0.23.96.
+- Shorts cuffs follow the stride and flare out on sharper running turns, with a little extra lift at the outside cuff and less movement on fitted swimmers. Prototype 0.23.97.
 
 - Shirt hems and sleeve cuffs sway subtly with running and turns, then settle when the blob stops. Prototype 0.23.92.
 

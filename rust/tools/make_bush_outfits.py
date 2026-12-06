@@ -210,7 +210,7 @@ def add_sway_target(doc, blob, node, morph_name, offset):
     weights.append(0.0)
 
 
-def add_shorts_sway(doc, blob, nodes, *, flare_only=False):
+def add_shorts_sway(doc, blob, nodes):
     for name, looseness in (("Shorts_boardies", 1.0), ("Shorts_budgies", .36)):
         shell = props(doc, nodes[name])[0]
         bounds = doc["accessors"][shell["attributes"]["POSITION"]]
@@ -227,15 +227,30 @@ def add_shorts_sway(doc, blob, nodes, *, flare_only=False):
             strength = cuff_freedom(y)
             return (.088 * z * strength, .017 * x / width * strength, -.088 * x * strength)
 
-        def cuff_flare(x, y, z):
+        def cuff_flare(x, y, z, side=0):
             strength = cuff_freedom(y)
-            radial = .063 * strength / max(hypot(x, z), .001)
-            return (x * radial, .014 * strength, z * radial)
+            spread, lift = .063, .014
+            if side:
+                # Blend toward the centre so the outer edge can lift without
+                # pulling the opposite cuff across the body.
+                outer = max(0.0, min(1.0, 1.6 * side * x / width))
+                strength *= outer * outer * (3.0 - 2.0 * outer)
+                spread, lift = .045, .022
+            radial = spread * strength / max(hypot(x, z), .001)
+            return (x * radial, lift * strength, z * radial)
 
+        targets = [
+            ("ShortsSway", cuff_offset),
+            ("ShortsFlare", cuff_flare),
+            ("ShortsOuterLeft", lambda x, y, z: cuff_flare(x, y, z, -1)),
+            ("ShortsOuterRight", lambda x, y, z: cuff_flare(x, y, z, 1)),
+        ]
         for part in (name, name + "_cuff"):
-            if not flare_only:
-                add_sway_target(doc, blob, nodes[part], "ShortsSway", cuff_offset)
-            add_sway_target(doc, blob, nodes[part], "ShortsFlare", cuff_flare)
+            names = doc["meshes"][nodes[part]["mesh"]]["extras"]["targetNames"]
+            expected = ["Belly", "Sag", *(target for target, _ in targets)]
+            assert names == expected[:len(names)], (part, names)
+            for target, offset in targets[len(names) - 2:]:
+                add_sway_target(doc, blob, nodes[part], target, offset)
 
 
 def add_cloth_sway(doc, blob, nodes):
