@@ -16,6 +16,8 @@
 
 ## Already in the game ✅
 
+- Shorts cuffs follow the same subtle run and turn sway as shirts, with less movement on fitted swimmers. Prototype 0.23.93.
+
 - Shirt hems and sleeve cuffs sway subtly with running and turns, then settle when the blob stops. Prototype 0.23.92.
 
 - Servo Workwear, Road Crew and Dusk Runner have continuous tapered sleeves with rolled cuffs. The fitted outfits have softer cloth folds and thinner trim that follow the existing movement. Prototype 0.23.91.

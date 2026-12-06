@@ -181,6 +181,54 @@ def shade_skin(doc, blob, nodes):
             blob.extend(colors)
 
 
+def add_sway_target(doc, blob, node, morph_name, offset):
+    """Append one position morph while retaining the original shape keys."""
+    mesh = doc["meshes"][node["mesh"]]
+    weights = mesh.setdefault("weights", [])
+    target_names = mesh.setdefault("extras", {}).setdefault("targetNames", [])
+    assert morph_name not in target_names
+    for primitive in mesh["primitives"]:
+        source = doc["accessors"][primitive["attributes"]["POSITION"]]
+        deltas = [offset(*point) for point in points(doc, blob, source)]
+        blob.extend(b"\0" * (-len(blob) % 4))
+        view = len(doc["bufferViews"])
+        doc["bufferViews"].append({"buffer": 0, "byteOffset": len(blob),
+                                   "byteLength": 12 * len(deltas)})
+        index = len(doc["accessors"])
+        axes = list(zip(*deltas))
+        doc["accessors"].append({
+            "bufferView": view, "componentType": 5126, "type": "VEC3",
+            "count": len(deltas), "min": [min(axis) for axis in axes],
+            "max": [max(axis) for axis in axes],
+        })
+        targets = primitive.setdefault("targets", [])
+        assert len(targets) == len(weights)
+        targets.append({"POSITION": index})
+        for delta in deltas:
+            blob.extend(pack("<fff", *delta))
+    target_names.append(morph_name)
+    weights.append(0.0)
+
+
+def add_shorts_sway(doc, blob, nodes):
+    for name, looseness in (("Shorts_boardies", 1.0), ("Shorts_budgies", .36)):
+        shell = props(doc, nodes[name])[0]
+        bounds = doc["accessors"][shell["attributes"]["POSITION"]]
+        low, waist = bounds["min"][1], bounds["max"][1]
+        width = max(abs(bounds["min"][0]), bounds["max"][0])
+
+        def cuff_offset(x, y, z):
+            height = (waist - y) / (waist - low)
+            free = max(0.0, min(1.0, (height - .18) / .82)) ** 1.6
+            # Wrap around the body and lift one side slightly. Both meshes use
+            # identical coordinates so the sewn cuff moves with the shell.
+            strength = free * looseness
+            return (.088 * z * strength, .017 * x / width * strength, -.088 * x * strength)
+
+        add_sway_target(doc, blob, nodes[name], "ShortsSway", cuff_offset)
+        add_sway_target(doc, blob, nodes[name + "_cuff"], "ShortsSway", cuff_offset)
+
+
 def add_cloth_sway(doc, blob, nodes):
     """Add signed morph targets whose movement fades out at the sewn edges."""
     shirt = props(doc, nodes["Singlet"])[0]
@@ -205,31 +253,8 @@ def add_cloth_sway(doc, blob, nodes):
         (("WorkwearShirt", "RoadCrewTop", "DuskRunnerTop"), "SleeveSway", sleeve),
     ]:
         for name in names:
-            mesh = doc["meshes"][nodes[name]["mesh"]]
-            weights = mesh.setdefault("weights", [])
-            target_names = mesh.setdefault("extras", {}).setdefault("targetNames", [])
-            assert morph_name not in target_names
-            for primitive in mesh["primitives"]:
-                source = doc["accessors"][primitive["attributes"]["POSITION"]]
-                deltas = [offset(*point) for point in points(doc, blob, source)]
-                blob.extend(b"\0" * (-len(blob) % 4))
-                view = len(doc["bufferViews"])
-                doc["bufferViews"].append({"buffer": 0, "byteOffset": len(blob),
-                                           "byteLength": 12 * len(deltas)})
-                index = len(doc["accessors"])
-                axes = list(zip(*deltas))
-                doc["accessors"].append({
-                    "bufferView": view, "componentType": 5126, "type": "VEC3",
-                    "count": len(deltas), "min": [min(axis) for axis in axes],
-                    "max": [max(axis) for axis in axes],
-                })
-                targets = primitive.setdefault("targets", [])
-                assert len(targets) == len(weights)
-                targets.append({"POSITION": index})
-                for delta in deltas:
-                    blob.extend(pack("<fff", *delta))
-            target_names.append(morph_name)
-            weights.append(0.0)
+            add_sway_target(doc, blob, nodes[name], morph_name, offset)
+    add_shorts_sway(doc, blob, nodes)
 
 
 def fit(scene, doc, blob, nodes):

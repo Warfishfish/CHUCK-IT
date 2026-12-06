@@ -80,6 +80,7 @@ impl ClothSway {
     fn for_node(name: &str) -> Option<Self> {
         match name {
             "Singlet" | "SingletHem" | "PicnicFabric" | "RoadCrewFabric" | "DuskRunnerFabric" => Some(Self::Hem),
+            "Shorts_boardies" | "Shorts_boardies_cuff" | "Shorts_budgies" | "Shorts_budgies_cuff" => Some(Self::Hem),
             "WorkwearShirt" | "RoadCrewTop" | "DuskRunnerTop" => Some(Self::Sleeve),
             _ => None,
         }
