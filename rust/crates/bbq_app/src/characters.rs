@@ -1791,7 +1791,7 @@ struct EyeStyle {
 const EYE_STRENGTH: f32 = 0.6;
 const CLOTH_HEM_FOLLOW: f32 = 11.0;
 const CLOTH_SLEEVE_FOLLOW: f32 = 16.0;
-const SHORTS_TURN_GAIN: f32 = 1.6;
+const SHORTS_TURN_GAIN: f32 = 2.7;
 
 fn eye_style(c: Character) -> EyeStyle {
     let s = eye_style_full(c);
