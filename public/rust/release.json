@@ -1,6 +1,6 @@
 {
-  "source_commit": "72b57a0d6cf4b31d84f61c9da4abcfb5cc248be6",
+  "source_commit": "8aca8d31e72d586083a3ca904ece0a839a453de0",
   "protocol": 40,
   "release_date": "2026-12-07",
-  "description": "Outside cuff flare and slower settling on turns, prototype 0.23.98"
+  "description": "Loose fabric follows motion and the yard breeze, prototype 0.23.99"
 }
