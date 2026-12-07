@@ -16,6 +16,8 @@
 
 ## Already in the game ✅
 
+- Loose shirt hems billow behind runners and settle on a spring. Sleeves and shorts respond to stride and the yard breeze. Prototype 0.23.99.
+
 - Shorts cuffs follow the stride and flare out on sharper running turns, with a stronger outside cuff flare that settles gradually and less movement on fitted swimmers. Prototype 0.23.98.
 
 - Shirt hems and sleeve cuffs sway subtly with running and turns, then settle when the blob stops. Prototype 0.23.92.

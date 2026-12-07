@@ -6,7 +6,7 @@ morphs, materials and animation hierarchy.
 """
 from pathlib import Path
 from runpy import run_path
-from math import cos, hypot, sin
+from math import atan2, cos, hypot, sin
 from struct import pack, unpack_from
 
 import bpy
@@ -253,6 +253,25 @@ def add_shorts_sway(doc, blob, nodes):
                 add_sway_target(doc, blob, nodes[part], target, offset)
 
 
+def add_loose_hem(doc, blob, nodes):
+    # Keep the fitted top, its sewn trim and all fabric panels on one deformation field.
+    shirt = props(doc, nodes["Singlet"])[0]
+    bounds = doc["accessors"][shirt["attributes"]["POSITION"]]
+    low, high = bounds["min"][1], bounds["max"][1]
+
+    def billow(x, y, z):
+        free = max(0.0, min(1.0, (high - y) / (high - low))) ** 2.4
+        radius = max(.001, hypot(x, z))
+        # The back catches more air. Broad uneven folds avoid a balloon-shaped silhouette.
+        angle = atan2(x, z)
+        wake = (.55 - .42 * z / radius) * (1.0 + .23 * cos(3 * angle + .45))
+        lift = free * wake
+        return (.064 * lift * x / radius, .039 * lift, .064 * lift * z / radius)
+
+    for name in ("Singlet", "SingletHem", "PicnicFabric", "RoadCrewFabric", "DuskRunnerFabric"):
+        add_sway_target(doc, blob, nodes[name], "HemBillow", billow)
+
+
 def add_cloth_sway(doc, blob, nodes):
     """Add signed morph targets whose movement fades out at the sewn edges."""
     shirt = props(doc, nodes["Singlet"])[0]
@@ -279,6 +298,7 @@ def add_cloth_sway(doc, blob, nodes):
         for name in names:
             add_sway_target(doc, blob, nodes[name], morph_name, offset)
     add_shorts_sway(doc, blob, nodes)
+    add_loose_hem(doc, blob, nodes)
 
 
 def fit(scene, doc, blob, nodes):

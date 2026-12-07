@@ -1791,6 +1791,8 @@ struct EyeStyle {
 const EYE_STRENGTH: f32 = 0.6;
 const CLOTH_HEM_FOLLOW: f32 = 11.0;
 const CLOTH_SLEEVE_FOLLOW: f32 = 16.0;
+const HEM_STIFFNESS: f32 = 85.0;
+const HEM_DAMPING: f32 = 12.0;
 const SHORTS_TURN_GAIN: f32 = 2.7;
 const SHORTS_FLARE_START: f32 = 0.9;
 const SHORTS_FLARE_RAMP: f32 = 2.0;
@@ -1862,6 +1864,8 @@ struct EyeDrive {
     sq: f32,
     sq_v: f32,
     hem_sway: f32,
+    hem_billow: f32,
+    billow_velocity: f32,
     sleeve_sway: f32,
     shorts_sway: f32,
     shorts_flare: f32,
@@ -1954,9 +1958,19 @@ fn animate_face_and_feet(
             0.0
         };
         let hem_stride = (motion.phase - 0.55).sin() * run * 0.42;
-        let hem = turn + hem_stride;
-        let sleeve = turn * 0.70 + (motion.phase - 0.18).sin() * run * 0.33;
-        let shorts = (turn * SHORTS_TURN_GAIN + hem_stride).clamp(-1.0, 1.0);
+        let wind = crate::beta_nature::breeze_wave(t, d.mover.x * 0.11 + d.mover.z * 0.17);
+        let crosswind = wind * motion.yaw.cos();
+        let ripple = (motion.phase * 2.0 - 0.8).sin() * run;
+        let hem = turn + hem_stride * 1.25 + crosswind * 0.17 + ripple * 0.09;
+        // Air opens the free hem on a forward run. Fabric momentum carries the fold
+        // through a stop while the shoulder and neckline remain anchored in the mesh.
+        let airflow = ((local.z - wind * motion.yaw.sin()) / 5.0).clamp(0.0, 1.0);
+        let target = (airflow * (0.86 + ripple * 0.12) + wind.abs() * 0.08).min(1.0);
+        dr.billow_velocity += ((target - dr.hem_billow) * HEM_STIFFNESS
+            - dr.billow_velocity * HEM_DAMPING) * dt;
+        dr.hem_billow = (dr.hem_billow + dr.billow_velocity * dt).clamp(-0.04, 1.12);
+        let sleeve = turn * 0.70 + (motion.phase - 0.18).sin() * run * 0.43 + crosswind * 0.12;
+        let shorts = (turn * SHORTS_TURN_GAIN + hem_stride + crosswind * 0.10).clamp(-1.0, 1.0);
         let flare = if dr.initialized {
             ((yaw_rate.abs() - SHORTS_FLARE_START) / SHORTS_FLARE_RAMP).clamp(0.0, 1.0) * run
         } else {
@@ -1965,7 +1979,7 @@ fn animate_face_and_feet(
         dr.hem_sway = crate::locomotion::ease(dr.hem_sway, hem, CLOTH_HEM_FOLLOW, dt);
         dr.sleeve_sway = crate::locomotion::ease(dr.sleeve_sway, sleeve, CLOTH_SLEEVE_FOLLOW, dt);
         dr.shorts_sway = crate::locomotion::ease(dr.shorts_sway, shorts, CLOTH_HEM_FOLLOW, dt);
-        dr.shorts_flare = crate::locomotion::ease(dr.shorts_flare, flare, CLOTH_HEM_FOLLOW, dt);
+        dr.shorts_flare = crate::locomotion::ease(dr.shorts_flare, flare + dr.hem_billow.max(0.0) * 0.20, CLOTH_HEM_FOLLOW, dt);
         // A positive yaw turns toward local +X, leaving the left cuff on the outside.
         let outer_target = (flare * OUTSIDE_CUFF_PEAK).copysign(yaw_rate);
         let settling = outer_target == 0.0
@@ -2019,7 +2033,12 @@ fn animate_face_and_feet(
             ws[1] = dr.sag * size.max(0.3) * flop;
         }
         match sway {
-            Some(ClothSway::Hem) if ws.len() == 3 => ws[2] = dr.hem_sway,
+            Some(ClothSway::Hem) if ws.len() >= 3 => {
+                ws[2] = dr.hem_sway;
+                if let Some(billow) = ws.get_mut(3) {
+                    *billow = dr.hem_billow;
+                }
+            }
             Some(ClothSway::Sleeve) if ws.len() == 1 => ws[0] = dr.sleeve_sway,
             Some(ClothSway::Shorts) if ws.len() >= 3 => {
                 ws[2] = dr.shorts_sway;

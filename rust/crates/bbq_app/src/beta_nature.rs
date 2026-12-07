@@ -57,9 +57,13 @@ fn visibility(screen:Res<crate::menu::Screen>,settings:Res<crate::menu::Settings
         *vis=if show {Visibility::Inherited}else{Visibility::Hidden};
     }
 }
+pub(crate) fn breeze_wave(time: f32, phase: f32) -> f32 {
+    (time * 0.7 + phase).sin() * 0.7 + (time * 1.3 + phase * 0.6).sin() * 0.3
+}
+
 fn breeze(time:Res<Time>,mut crowns:Query<(&Breeze,&mut Transform)>) {
     for (b,mut tf) in &mut crowns {
-        let t=time.elapsed_secs();let wave=(t*0.7+b.phase).sin()*0.7+(t*1.3+b.phase*0.6).sin()*0.3;
+        let wave = breeze_wave(time.elapsed_secs(), b.phase);
         let amount=if b.cloth {0.035}else{0.009};
         tf.rotation=b.base*Quat::from_rotation_z(wave*amount)*Quat::from_rotation_x(wave*amount*0.45);
     }
