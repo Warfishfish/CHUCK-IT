@@ -16,6 +16,8 @@
 
 ## Already in the game ✅
 
+- Shirt and shorts folds hang from fixed seams, catch light along their ridges and transfer weight across a turn. Board shorts drape more freely than fitted swimmers. Prototype 0.23.100.
+
 - Loose shirt hems billow behind runners and settle on a spring. Sleeves and shorts respond to stride and the yard breeze. Prototype 0.23.99.
 
 - Shorts cuffs follow the stride and flare out on sharper running turns, with a stronger outside cuff flare that settles gradually and less movement on fitted swimmers. Prototype 0.23.98.
@@ -341,6 +343,8 @@
 - ⬜ Only use Steam-safe sounds and assets (CC0, CC-BY, Pixabay, ZapSplat; no NC or ND), and keep a licence list
 
 ## Ideas parked
+
+- Four selectable character heights could replace the height slider. Each would set the player’s eye level and offer a distinct perk and drawback. Consider unlocking heights through progression. Perks, drawbacks and unlock conditions are open design decisions.
 - ⬜ Weather or time of day
 - ⬜ Sabotage items
 - ⬜ Dazza crying or throwing hot snags

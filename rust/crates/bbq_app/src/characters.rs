@@ -1793,6 +1793,8 @@ const CLOTH_HEM_FOLLOW: f32 = 11.0;
 const CLOTH_SLEEVE_FOLLOW: f32 = 16.0;
 const HEM_STIFFNESS: f32 = 85.0;
 const HEM_DAMPING: f32 = 12.0;
+const FOLD_STIFFNESS: f32 = 94.0;
+const FOLD_DAMPING: f32 = 13.0;
 const SHORTS_TURN_GAIN: f32 = 2.7;
 const SHORTS_FLARE_START: f32 = 0.9;
 const SHORTS_FLARE_RAMP: f32 = 2.0;
@@ -1865,6 +1867,9 @@ struct EyeDrive {
     sq_v: f32,
     hem_sway: f32,
     hem_billow: f32,
+    fold_bias: f32,
+    fold_velocity: f32,
+    cuff_bias: f32,
     billow_velocity: f32,
     sleeve_sway: f32,
     shorts_sway: f32,
@@ -1969,6 +1974,13 @@ fn animate_face_and_feet(
         dr.billow_velocity += ((target - dr.hem_billow) * HEM_STIFFNESS
             - dr.billow_velocity * HEM_DAMPING) * dt;
         dr.hem_billow = (dr.hem_billow + dr.billow_velocity * dt).clamp(-0.04, 1.12);
+        // The hips change direction first; cotton at the hem carries on, then falls back.
+        let side_force = if dr.initialized { -accel[i].x * 0.035 } else { 0.0 };
+        let fold_target = (side_force + turn + hem_stride * 0.8 + crosswind * 0.14).clamp(-0.94, 0.94);
+        dr.fold_velocity += ((fold_target - dr.fold_bias) * FOLD_STIFFNESS
+            - dr.fold_velocity * FOLD_DAMPING) * dt;
+        dr.fold_bias = (dr.fold_bias + dr.fold_velocity * dt).clamp(-1.0, 1.0);
+        dr.cuff_bias = crate::locomotion::ease(dr.cuff_bias, fold_target, 12.0, dt);
         let sleeve = turn * 0.70 + (motion.phase - 0.18).sin() * run * 0.43 + crosswind * 0.12;
         let shorts = (turn * SHORTS_TURN_GAIN + hem_stride + crosswind * 0.10).clamp(-1.0, 1.0);
         let flare = if dr.initialized {
@@ -2035,6 +2047,11 @@ fn animate_face_and_feet(
         match sway {
             Some(ClothSway::Hem) if ws.len() >= 3 => {
                 ws[2] = dr.hem_sway;
+                if let Some(folds) = ws.get_mut(4..6) {
+                    let fullness = 0.54 + 0.20 * dr.hem_billow;
+                    folds[0] = fullness * (1.0 - dr.fold_bias);
+                    folds[1] = fullness * (1.0 + dr.fold_bias);
+                }
                 if let Some(billow) = ws.get_mut(3) {
                     *billow = dr.hem_billow;
                 }
@@ -2042,6 +2059,10 @@ fn animate_face_and_feet(
             Some(ClothSway::Sleeve) if ws.len() == 1 => ws[0] = dr.sleeve_sway,
             Some(ClothSway::Shorts) if ws.len() >= 3 => {
                 ws[2] = dr.shorts_sway;
+                if let Some(folds) = ws.get_mut(6..8) {
+                    folds[0] = 0.58 * (1.0 - dr.cuff_bias);
+                    folds[1] = 0.58 * (1.0 + dr.cuff_bias);
+                }
                 if let Some(flare) = ws.get_mut(3) {
                     *flare = dr.shorts_flare;
                 }

@@ -10,7 +10,7 @@ from math import atan2, cos, hypot, sin
 from struct import pack, unpack_from
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.geometry import barycentric_transform
 
@@ -181,33 +181,81 @@ def shade_skin(doc, blob, nodes):
             blob.extend(colors)
 
 
-def add_sway_target(doc, blob, node, morph_name, offset):
-    """Append one position morph while retaining the original shape keys."""
+def append_vec3(doc, blob, values):
+    blob.extend(b"\0" * (-len(blob) % 4))
+    view = len(doc["bufferViews"])
+    doc["bufferViews"].append({"buffer": 0, "byteOffset": len(blob), "byteLength": 12 * len(values)})
+    axes = list(zip(*values))
+    index = len(doc["accessors"])
+    doc["accessors"].append({"bufferView": view, "componentType": 5126, "type": "VEC3",
+                             "count": len(values), "min": [min(a) for a in axes],
+                             "max": [max(a) for a in axes]})
+    for value in values:
+        blob.extend(pack("<fff", *value))
+    return index
+
+
+def folded_normal(offset, position, normal):
+    # Transport the original smooth normal through the fold, including at duplicate seam vertices.
+    columns = []
+    for axis in range(3):
+        lo, hi = list(position), list(position)
+        lo[axis] -= .0005
+        hi[axis] += .0005
+        tangent = (Vector(offset(*hi)) - Vector(offset(*lo))) * 1000
+        tangent[axis] += 1
+        columns.append(tangent)
+    transform = Matrix(columns).inverted_safe()
+    return (transform @ Vector(normal)).normalized() - Vector(normal)
+
+
+def add_sway_target(doc, blob, node, morph_name, offset, shade_folds=False):
     mesh = doc["meshes"][node["mesh"]]
     weights = mesh.setdefault("weights", [])
-    target_names = mesh.setdefault("extras", {}).setdefault("targetNames", [])
-    assert morph_name not in target_names
+    names = mesh.setdefault("extras", {}).setdefault("targetNames", [])
+    assert morph_name not in names
     for primitive in mesh["primitives"]:
-        source = doc["accessors"][primitive["attributes"]["POSITION"]]
-        deltas = [offset(*point) for point in points(doc, blob, source)]
-        blob.extend(b"\0" * (-len(blob) % 4))
-        view = len(doc["bufferViews"])
-        doc["bufferViews"].append({"buffer": 0, "byteOffset": len(blob),
-                                   "byteLength": 12 * len(deltas)})
-        index = len(doc["accessors"])
-        axes = list(zip(*deltas))
-        doc["accessors"].append({
-            "bufferView": view, "componentType": 5126, "type": "VEC3",
-            "count": len(deltas), "min": [min(axis) for axis in axes],
-            "max": [max(axis) for axis in axes],
-        })
+        attrs = primitive["attributes"]
+        vertices = points(doc, blob, doc["accessors"][attrs["POSITION"]])
+        target = {"POSITION": append_vec3(doc, blob, [offset(*p) for p in vertices])}
+        if shade_folds:
+            normals = points(doc, blob, doc["accessors"][attrs["NORMAL"]])
+            target["NORMAL"] = append_vec3(doc, blob, [
+                folded_normal(offset, p, n) for p, n in zip(vertices, normals, strict=True)
+            ])
         targets = primitive.setdefault("targets", [])
         assert len(targets) == len(weights)
-        targets.append({"POSITION": index})
-        for delta in deltas:
-            blob.extend(pack("<fff", *delta))
-    target_names.append(morph_name)
+        targets.append(target)
+    names.append(morph_name)
     weights.append(0.0)
+
+
+def add_drape_folds(doc, blob, nodes):
+    # Use the shell bounds for the sewn trim too. Ease the folds in below the fixed seam.
+    garments = [(("Singlet", "SingletHem", "PicnicFabric", "RoadCrewFabric", "DuskRunnerFabric"), .067),
+                (("Shorts_boardies", "Shorts_boardies_cuff"), .047),
+                (("Shorts_budgies", "Shorts_budgies_cuff"), .012)]
+    for parts, depth in garments:
+        shell = props(doc, nodes[parts[0]])[0]
+        bounds = doc["accessors"][shell["attributes"]["POSITION"]]
+        low, high = bounds["min"][1], bounds["max"][1]
+        for side, label in [(-1, "DrapeLeft"), (1, "DrapeRight")]:
+            def fold(x, y, z):
+                h = max(0., min(1., (high - y) / (high - low)))
+                freedom = max(0., (h - .22) / .78) ** 1.5
+                r = max(.001, hypot(x, z))
+                a = atan2(x, z)
+                bias = .56 + .44 * side * x / r
+                ridge = .5 + .5 * cos(4 * a + side * (1.65 * h + .42))
+                spread = depth * freedom * bias * (.20 + ridge * ridge)
+                drop = depth * freedom * bias * (.25 - .76 * (1 - ridge))
+                return (spread * x / r, drop, spread * z / r)
+
+            for name in parts:
+                add_sway_target(doc, blob, nodes[name], label, fold, shade_folds=True)
+                # Preview and carried models also hang in the relaxed pose.
+                mesh = doc["meshes"][nodes[name]["mesh"]]
+                mesh["weights"][-1] = .54 if parts[0] == "Singlet" else .58
 
 
 def add_shorts_sway(doc, blob, nodes):
@@ -299,6 +347,7 @@ def add_cloth_sway(doc, blob, nodes):
             add_sway_target(doc, blob, nodes[name], morph_name, offset)
     add_shorts_sway(doc, blob, nodes)
     add_loose_hem(doc, blob, nodes)
+    add_drape_folds(doc, blob, nodes)
 
 
 def fit(scene, doc, blob, nodes):
