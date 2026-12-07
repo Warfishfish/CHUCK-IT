@@ -1794,6 +1794,9 @@ const CLOTH_SLEEVE_FOLLOW: f32 = 16.0;
 const SHORTS_TURN_GAIN: f32 = 2.7;
 const SHORTS_FLARE_START: f32 = 0.9;
 const SHORTS_FLARE_RAMP: f32 = 2.0;
+// Slightly exaggerate the outside edge only. Keep a quick response on turn reversals.
+const OUTSIDE_CUFF_PEAK: f32 = 1.18;
+const OUTSIDE_CUFF_SETTLE: f32 = 7.4;
 
 fn eye_style(c: Character) -> EyeStyle {
     let s = eye_style_full(c);
@@ -1964,9 +1967,12 @@ fn animate_face_and_feet(
         dr.shorts_sway = crate::locomotion::ease(dr.shorts_sway, shorts, CLOTH_HEM_FOLLOW, dt);
         dr.shorts_flare = crate::locomotion::ease(dr.shorts_flare, flare, CLOTH_HEM_FOLLOW, dt);
         // A positive yaw turns toward local +X, leaving the left cuff on the outside.
-        dr.shorts_outer_flare = crate::locomotion::ease(
-            dr.shorts_outer_flare, flare.copysign(yaw_rate), CLOTH_HEM_FOLLOW, dt,
-        );
+        let outer_target = (flare * OUTSIDE_CUFF_PEAK).copysign(yaw_rate);
+        let settling = outer_target == 0.0
+            || (outer_target.signum() == dr.shorts_outer_flare.signum()
+                && outer_target.abs() < dr.shorts_outer_flare.abs());
+        let rate = if settling { OUTSIDE_CUFF_SETTLE } else { CLOTH_HEM_FOLLOW };
+        dr.shorts_outer_flare = crate::locomotion::ease(dr.shorts_outer_flare, outer_target, rate, dt);
         dr.lean_v += ((fwd_lean - dr.lean) * 90.0 - dr.lean_v * 11.0) * dt;
         dr.lean += dr.lean_v * dt;
         dr.roll_v += ((roll_target - dr.roll) * 90.0 - dr.roll_v * 11.0) * dt;
