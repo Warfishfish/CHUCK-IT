@@ -1,6 +1,6 @@
 {
-  "source_commit": "5d9c91e17ba887c3d1eff96f9c67a5d75fa3b3ef",
+  "source_commit": "72b57a0d6cf4b31d84f61c9da4abcfb5cc248be6",
   "protocol": 40,
-  "release_date": "2026-12-06",
-  "description": "Outside cuff lift on sharp turns, prototype 0.23.97"
+  "release_date": "2026-12-07",
+  "description": "Outside cuff flare and slower settling on turns, prototype 0.23.98"
 }
