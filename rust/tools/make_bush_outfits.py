@@ -320,6 +320,35 @@ def add_loose_hem(doc, blob, nodes):
         add_sway_target(doc, blob, nodes[name], "HemBillow", billow)
 
 
+def add_sleeve_drag(doc, blob, nodes):
+    # Project along the actual shoulder-to-cuff axis. Vertices around a sewn
+    # ring then bend together, including the inner lip of the rolled cuff.
+    for name, dx, dy in [("WorkwearShirt", .152, -.110),
+                         ("RoadCrewTop", .153, -.136),
+                         ("DuskRunnerTop", .171, -.183)]:
+        node = nodes[name]
+        prims = props(doc, node)
+        # The cuff is the material shared by the rolled edge and inner lip.
+        cuff = next(p for p in prims if doc["materials"][p["material"]]["name"]
+                    in ("Rolled cotton lining", "Turned blue twill cuff", "Dark aubergine ribbing"))
+        verts = points(doc, blob, doc["accessors"][cuff["attributes"]["POSITION"]])
+        length = hypot(dx, dy)
+        ax, ay = dx / length, dy / length
+        end = max(abs(x) * ax + y * ay for x, y, _ in verts)
+        centre_z = (min(z for _, _, z in verts) + max(z for _, _, z in verts)) * .5
+        for side, label in [(-1, "LeftSleeveDrag"), (1, "RightSleeveDrag")]:
+            def drag(x, y, z):
+                if x * side <= 0 or abs(z - centre_z) > .15:
+                    return (0., 0., 0.)
+                along = (side * x * ax + y * ay - end) / length + 1
+                free = max(0., min(1., along)) ** 1.8
+                # The trailing lip opens more than the front of the sleeve.
+                back = max(0., min(1., .5 - (z - centre_z) / .24))
+                return (side * .037 * free, (.012 + .030 * back) * free, -.073 * free)
+
+            add_sway_target(doc, blob, node, label, drag, shade_folds=True)
+
+
 def add_cloth_sway(doc, blob, nodes):
     """Add signed morph targets whose movement fades out at the sewn edges."""
     shirt = props(doc, nodes["Singlet"])[0]
@@ -348,6 +377,7 @@ def add_cloth_sway(doc, blob, nodes):
     add_shorts_sway(doc, blob, nodes)
     add_loose_hem(doc, blob, nodes)
     add_drape_folds(doc, blob, nodes)
+    add_sleeve_drag(doc, blob, nodes)
 
 
 def fit(scene, doc, blob, nodes):

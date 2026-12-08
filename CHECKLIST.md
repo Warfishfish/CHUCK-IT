@@ -16,6 +16,8 @@
 
 ## Already in the game ✅
 
+- Rolled sleeves on Servo Workwear, Road Crew and Dusk Runner trail each arm through a run, open on the outside of a turn and swing forward on braking. Prototype 0.23.101.
+
 - Shirt and shorts folds hang from fixed seams, catch light along their ridges and transfer weight across a turn. Board shorts drape more freely than fitted swimmers. Prototype 0.23.100.
 
 - Loose shirt hems billow behind runners and settle on a spring. Sleeves and shorts respond to stride and the yard breeze. Prototype 0.23.99.

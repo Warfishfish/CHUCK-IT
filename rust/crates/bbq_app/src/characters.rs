@@ -1790,6 +1790,8 @@ struct EyeStyle {
 /// How strong all the eye movement is (1 = the full cartoon version). Marcus: a little less.
 const EYE_STRENGTH: f32 = 0.6;
 const CLOTH_HEM_FOLLOW: f32 = 11.0;
+const SLEEVE_DRAG_STIFFNESS: f32 = 115.0;
+const SLEEVE_DRAG_DAMPING: f32 = 13.0;
 const CLOTH_SLEEVE_FOLLOW: f32 = 16.0;
 const HEM_STIFFNESS: f32 = 85.0;
 const HEM_DAMPING: f32 = 12.0;
@@ -1872,6 +1874,8 @@ struct EyeDrive {
     cuff_bias: f32,
     billow_velocity: f32,
     sleeve_sway: f32,
+    sleeve_drag: Vec2,
+    sleeve_velocity: Vec2,
     shorts_sway: f32,
     shorts_flare: f32,
     shorts_outer_flare: f32,
@@ -1982,6 +1986,17 @@ fn animate_face_and_feet(
         dr.fold_bias = (dr.fold_bias + dr.fold_velocity * dt).clamp(-1.0, 1.0);
         dr.cuff_bias = crate::locomotion::ease(dr.cuff_bias, fold_target, 12.0, dt);
         let sleeve = turn * 0.70 + (motion.phase - 0.18).sin() * run * 0.43 + crosswind * 0.12;
+        // Sleeves stream back together on a run. The outside cuff catches
+        // extra air in a turn, and braking carries the loose ends forward.
+        let braking = if dr.initialized { (accel[i].z * 0.025).clamp(-0.65, 0.35) } else { 0.0 };
+        let stream = (local.z / 5.0).clamp(-0.55, 1.0) * 0.85 + braking;
+        let stagger = (yaw_rate * 0.15).clamp(-0.55, 0.55) * run
+            + (motion.phase - 0.65).sin() * run * 0.26 + crosswind * 0.08;
+        let sleeve_target = Vec2::new(stream + stagger, stream - stagger)
+            .clamp(Vec2::splat(-0.75), Vec2::splat(1.32));
+        dr.sleeve_velocity += ((sleeve_target - dr.sleeve_drag) * SLEEVE_DRAG_STIFFNESS
+            - dr.sleeve_velocity * SLEEVE_DRAG_DAMPING) * dt;
+        dr.sleeve_drag += dr.sleeve_velocity * dt;
         let shorts = (turn * SHORTS_TURN_GAIN + hem_stride + crosswind * 0.10).clamp(-1.0, 1.0);
         let flare = if dr.initialized {
             ((yaw_rate.abs() - SHORTS_FLARE_START) / SHORTS_FLARE_RAMP).clamp(0.0, 1.0) * run
@@ -2030,7 +2045,7 @@ fn animate_face_and_feet(
         let Some(dr) = drive.get(b.0) else { continue };
         let size = game.dummies.get(b.0).map_or(1.0, |d| d.belly);
         let ws = w.weights_mut();
-        if ws.len() >= 2 {
+        if ws.len() >= 2 && !matches!(sway, Some(ClothSway::Sleeve)) {
             // A quiet breath keeps a stopped blob from feeling like a rigid prop; the walk
             // spring remains the larger motion and all of this stays on the visual morphs.
             let walk = (speed.get(b.0).copied().unwrap_or(0.0) / 4.0).clamp(0.0, 1.0);
@@ -2056,7 +2071,12 @@ fn animate_face_and_feet(
                     *billow = dr.hem_billow;
                 }
             }
-            Some(ClothSway::Sleeve) if ws.len() == 1 => ws[0] = dr.sleeve_sway,
+            Some(ClothSway::Sleeve) if !ws.is_empty() => {
+                ws[0] = dr.sleeve_sway;
+                if let Some(drag) = ws.get_mut(1..3) {
+                    drag.copy_from_slice(&dr.sleeve_drag.to_array());
+                }
+            }
             Some(ClothSway::Shorts) if ws.len() >= 3 => {
                 ws[2] = dr.shorts_sway;
                 if let Some(folds) = ws.get_mut(6..8) {
