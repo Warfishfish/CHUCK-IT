@@ -1,6 +1,6 @@
 {
-  "source_commit": "16aea66a46e57db6f282434dae3d2e78db7cf9c0",
+  "source_commit": "16c34de532cbeb5f74f584e90894b8972cbefa7b",
   "protocol": 40,
-  "release_date": "2026-12-07",
-  "description": "Shaded directional folds for loose shirts and shorts, prototype 0.23.100"
+  "release_date": "2026-12-08",
+  "description": "Independent rolled sleeve drag on runs, turns and stops, prototype 0.23.101"
 }
